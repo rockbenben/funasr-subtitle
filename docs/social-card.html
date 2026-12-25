@@ -1,11 +1,13 @@
 <!doctype html>
 <!--
   GitHub 社交预览图（og:image）的版式源文件，交付物是 docs/social-preview.png（1280×640）。
-  界面截图直接引用 README 首屏图，两张公开图保持一致；换掉 screenshot.png 后重跑：
+  修改后重跑渲染与校验：
 
     node <html-shot>/render.mjs docs/social-card.html docs/social-preview.png --base . --github-card
+    node <html-shot>/inspect.mjs --size 1280x640 --format png --opacity opaque --github-card docs/social-preview.png
+    node <html-shot>/check-contrast.mjs docs/social-card.html
 
-  @font-face 与 <img> 都按站点绝对路径解析，`--base .`（仓库根）是它们的根。
+  @font-face 按仓库根（--base .）解析，无外部网络依赖。
 -->
 <html lang="zh-CN">
 <head>
@@ -16,185 +18,626 @@
     font-family: "Space Mono";
     src: url("/frontend/node_modules/@fontsource/space-mono/files/space-mono-latin-400-normal.woff2") format("woff2");
     font-weight: 400;
+    font-style: normal;
   }
   @font-face {
     font-family: "Space Mono";
     src: url("/frontend/node_modules/@fontsource/space-mono/files/space-mono-latin-700-normal.woff2") format("woff2");
     font-weight: 700;
+    font-style: normal;
   }
+
   :root {
-    --bg: #f4f5f7;
-    --surface: #ffffff;
-    --ink: #111827;
-    --dim: #475467;
-    --accent: #1d4ed8;
-    --accent-tint: #eff4ff;
-    --accent-border: #bfdbfe;
-    --border: #dde1e8;
-    --safe: 40px;
-    --cjk: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+    --studio-paper: #f6f7fa;
+    --ink-primary: #0f172a;
+    --ink-secondary: #334155;
+    --cobalt: #1d4ed8;
+    --cobalt-bright: #3b82f6;
+    --cobalt-soft: #93c5fd;
+    --deck-bg: #14161a;
+    --deck-ruler: #1a1e26;
+    --deck-cue: #1e2430;
+    --deck-foot: #0e1014;
+    --deck-line: #262c38;
+    --deck-ink: #f8fafc;
+    --deck-dim: #cbd5e1;
+    --cjk: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
     --mono: "Space Mono", ui-monospace, Menlo, Consolas, monospace;
   }
+
   * { box-sizing: border-box; }
-  html, body { margin: 0; }
+  html, body { margin: 0; padding: 0; }
+
   body {
     position: relative;
     width: 1280px;
     height: 640px;
     overflow: hidden;
     display: flex;
-    align-items: center;
-    justify-content: center;
-    background: var(--bg);
-    color: var(--ink);
+    flex-direction: column;
+    background: var(--studio-paper);
+    color: var(--ink-primary);
     font-family: var(--cjk);
-    background-image:
-      radial-gradient(95% 75% at 12% -10%, rgba(29, 78, 216, 0.09), transparent 62%),
-      radial-gradient(75% 65% at 96% 100%, rgba(14, 165, 233, 0.07), transparent 58%);
+    -webkit-font-smoothing: antialiased;
   }
-  .safe {
-    position: relative;
-    z-index: 1;
-    width: calc(1280px - var(--safe) * 2);
-    height: calc(640px - (var(--safe) + 8px) * 2);
+
+  /* ---- Upper Daylight Studio Band (352px) ---- */
+  .studio-top {
+    height: 352px;
+    padding: 46px 56px 40px;
     display: flex;
     flex-direction: column;
+    justify-content: space-between;
+    background: var(--studio-paper);
+    border-bottom: 1px solid #d8dee9;
   }
-  .grid {
-    display: grid;
-    grid-template-columns: 1fr 620px;
-    gap: 40px;
+
+  .top-row {
+    display: flex;
     align-items: center;
-    flex: 1;
-    min-height: 0;
+    justify-content: space-between;
   }
+
   .brand {
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: 15px;
   }
+
   .logo {
-    width: 44px;
-    height: 44px;
+    width: 46px;
+    height: 46px;
     border-radius: 12px;
     flex: 0 0 auto;
-    box-shadow: 0 6px 18px -6px rgba(29, 78, 216, 0.45);
+    display: block;
   }
-  h1 {
+
+  .brand-name {
     font-family: var(--mono);
     font-weight: 700;
-    font-size: 42px;
+    font-size: 34px;
     line-height: 1;
     letter-spacing: -0.025em;
-    margin: 0;
-    white-space: nowrap;
-    color: var(--ink);
+    color: var(--ink-primary);
   }
-  .tagline {
-    font-size: 34px;
-    font-weight: 700;
-    line-height: 1.32;
-    letter-spacing: -0.02em;
-    margin: 26px 0 0;
-    color: var(--ink);
-  }
-  .tagline em {
-    font-style: normal;
-    color: var(--accent);
-  }
-  .sub {
-    font-size: 18px;
-    color: var(--dim);
-    margin: 14px 0 0;
-    line-height: 1.58;
-  }
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 9px;
-    margin-top: 24px;
-  }
-  .chip {
-    font-size: 16px;
-    font-weight: 500;
-    padding: 6px 14px;
-    border-radius: 999px;
-    border: 1px solid var(--border);
-    background: var(--surface);
-    color: var(--ink);
-  }
-  .chip.hot {
-    border-color: var(--accent-border);
-    background: var(--accent-tint);
-    color: var(--accent);
-    font-weight: 600;
-  }
-  .shot {
-    border: 1px solid var(--border);
-    border-radius: 16px;
-    overflow: hidden;
-    background: var(--surface);
-    box-shadow:
-      0 26px 60px -20px rgba(15, 23, 42, 0.18),
-      0 4px 14px -4px rgba(15, 23, 42, 0.06);
-  }
-  .shot img {
-    display: block;
-    width: 100%;
-    height: auto;
-  }
-  .foot {
-    font-family: var(--mono);
-    font-size: 15px;
-    color: var(--dim);
-    letter-spacing: 0.02em;
-    margin-top: 16px;
+
+  .top-meta {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 16px;
+    font-size: 21px;
+    font-weight: 600;
+    color: var(--ink-secondary);
   }
-  .foot span {
-    color: #98a2b3;
+
+  .top-meta .v-sep {
+    width: 1px;
+    height: 18px;
+    background: #cbd5e1;
   }
-  body.guides::after {
-    content: "";
+
+  .top-meta .mono-tag {
+    font-family: var(--mono);
+    font-weight: 700;
+    font-size: 20px;
+    color: var(--ink-primary);
+  }
+
+  .hero-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  h1 {
+    margin: 0;
+    font-family: var(--cjk);
+    font-weight: 900;
+    font-size: 76px;
+    line-height: 1.08;
+    letter-spacing: -0.025em;
+    color: var(--ink-primary);
+  }
+
+  .lead {
+    margin: 0;
+    font-size: 33px;
+    font-weight: 500;
+    line-height: 1.35;
+    letter-spacing: -0.01em;
+    color: var(--ink-secondary);
+  }
+
+  /* ---- Lower NLE Subtitle Deck (288px) ---- */
+  .deck {
+    position: relative;
+    height: 288px;
+    display: flex;
+    flex-direction: column;
+    background: var(--deck-bg);
+    color: var(--deck-ink);
+  }
+
+  /* Timecode ruler (42px) */
+  .ruler {
+    position: relative;
+    height: 42px;
+    padding: 0 56px;
+    display: flex;
+    align-items: stretch;
+    background: var(--deck-ruler);
+    border-bottom: 1px solid var(--deck-line);
+  }
+
+  .ruler-corner {
+    width: 96px;
+    flex: 0 0 96px;
+    border-right: 1px solid var(--deck-line);
+  }
+
+  .ruler-scale {
+    position: relative;
+    flex: 1;
+    margin-left: 20px;
+  }
+
+  .ruler-ticks {
     position: absolute;
-    inset: var(--safe);
-    z-index: 9;
-    border: 2px dashed #da3633;
-    pointer-events: none;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: 12px;
+    display: block;
+  }
+
+  .tc-mark {
+    position: absolute;
+    top: 8px;
+    font-family: var(--mono);
+    font-size: 14px;
+    font-weight: 400;
+    color: var(--deck-dim);
+    line-height: 1;
+    transform: translateX(-50%);
+  }
+
+  .tc-mark.is-start { left: 0; transform: none; }
+  .tc-mark.is-5  { left: 25%; }
+  .tc-mark.is-10 { left: 50%; }
+  .tc-mark.is-15 { left: 75%; }
+  .tc-mark.is-end { right: 0; transform: none; }
+
+  /* Playhead marker & vertical beam (aligned to lane x=682 => page x=854, time 00:12.960) */
+  .playhead-cap {
+    position: absolute;
+    left: 854px;
+    top: 7px;
+    transform: translateX(-50%);
+    z-index: 6;
+    background: var(--cobalt);
+    color: #ffffff;
+    font-family: var(--mono);
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1;
+    padding: 6px 10px;
+    border-radius: 5px;
+    border: 1px solid var(--cobalt-bright);
+  }
+
+  .playhead-line {
+    position: absolute;
+    left: 854px;
+    top: 35px;
+    height: 202px;
+    width: 2px;
+    transform: translateX(-50%);
+    z-index: 5;
+    background: #60a5fa;
+  }
+
+  /* Shared track row layout */
+  .track {
+    padding: 0 56px;
+    display: flex;
+    align-items: stretch;
+    border-bottom: 1px solid var(--deck-line);
+  }
+
+  .track-head {
+    width: 96px;
+    flex: 0 0 96px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-right: 1px solid var(--deck-line);
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--deck-dim);
+  }
+
+  .track-lane {
+    position: relative;
+    flex: 1;
+    padding-left: 20px;
+    display: flex;
+    align-items: center;
+  }
+
+  /* Waveform track (84px) */
+  .track-wave {
+    height: 84px;
+  }
+
+  .wave-svg {
+    display: block;
+    width: 100%;
+    height: 60px;
+  }
+
+  /* Subtitle cue track (112px) */
+  .track-cues {
+    height: 112px;
+  }
+
+  .cue-strip {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 312px 400px 312px;
+    gap: 14px;
+    align-items: center;
+  }
+
+  .cue {
+    height: 82px;
+    padding: 12px 20px;
+    border-radius: 8px;
+    background: var(--deck-cue);
+    border: 1px solid #333c4d;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 7px;
+  }
+
+  .cue-ts {
+    font-family: var(--mono);
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--cobalt-soft);
+  }
+
+  .cue-text {
+    font-size: 21px;
+    font-weight: 700;
+    line-height: 1.25;
+    color: #f1f5f9;
+    white-space: nowrap;
+  }
+
+  .cue.is-active {
+    background: var(--cobalt);
+    border-color: var(--cobalt-bright);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  }
+
+  .cue.is-active .cue-ts {
+    color: #dbeafe;
+  }
+
+  .cue.is-active .cue-text {
+    font-size: 23px;
+    color: #ffffff;
+  }
+
+  /* Bottom deck bar (50px) */
+  .deck-foot {
+    height: 50px;
+    padding: 0 56px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--deck-foot);
+  }
+
+  .exports {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .exports-label {
+    font-size: 17px;
+    font-weight: 500;
+    color: var(--deck-dim);
+    margin-right: 4px;
+  }
+
+  .fmt {
+    font-family: var(--mono);
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1;
+    color: #f8fafc;
+    background: #1b202a;
+    border: 1px solid #323b4c;
+    padding: 6px 12px;
+    border-radius: 5px;
+  }
+
+  .series {
+    font-size: 17px;
+    font-weight: 500;
+    color: var(--deck-dim);
   }
 </style>
 </head>
 <body>
-  <div class="safe">
-    <div class="grid">
-      <div>
-        <div class="brand">
-          <svg class="logo" viewBox="0 0 64 64" width="44" height="44" aria-hidden="true">
-            <rect width="64" height="64" rx="16" fill="#1D4ED8"/>
-            <rect x="11.5" y="25" width="5" height="14" rx="2.5" fill="#FFFFFF"/>
-            <rect x="20.5" y="17" width="5" height="30" rx="2.5" fill="#FFFFFF"/>
-            <rect x="29.5" y="11" width="5" height="42" rx="2.5" fill="#FFFFFF"/>
-            <rect x="38.5" y="18" width="5" height="28" rx="2.5" fill="#FFFFFF"/>
-            <rect x="47.5" y="25" width="5" height="14" rx="2.5" fill="#FFFFFF"/>
-          </svg>
-          <h1>funasr-subtitle</h1>
-        </div>
-        <p class="tagline">拖进音视频，<br />直接出<em>带时间戳</em>字幕</p>
-        <p class="sub">基于 FunASR 纯本地推理，CPU 即享约 10 倍实时速度；可选 CUDA 加速与实时收音。</p>
-        <div class="chips">
-          <span class="chip hot">中文 / 粤语强于 Whisper</span>
-          <span class="chip">Windows 便携包</span>
-          <span class="chip">实时字幕</span>
-          <span class="chip">SRT · VTT · TXT · JSON</span>
-        </div>
+  <header class="studio-top">
+    <div class="top-row">
+      <div class="brand">
+        <svg class="logo" viewBox="0 0 64 64" width="46" height="46" aria-hidden="true">
+          <rect width="64" height="64" rx="16" fill="#1D4ED8"/>
+          <rect x="11.5" y="25" width="5" height="14" rx="2.5" fill="#FFFFFF"/>
+          <rect x="20.5" y="17" width="5" height="30" rx="2.5" fill="#FFFFFF"/>
+          <rect x="29.5" y="11" width="5" height="42" rx="2.5" fill="#FFFFFF"/>
+          <rect x="38.5" y="18" width="5" height="28" rx="2.5" fill="#FFFFFF"/>
+          <rect x="47.5" y="25" width="5" height="14" rx="2.5" fill="#FFFFFF"/>
+        </svg>
+        <span class="brand-name">funasr-subtitle</span>
       </div>
-      <div class="shot">
-        <img src="/docs/screenshot.png" alt="funasr-subtitle 转写完成界面：字幕工作台与导出按钮" />
+      <div class="top-meta">
+        <span>Windows 便携包</span>
+        <span class="v-sep" aria-hidden="true"></span>
+        <span class="mono-tag">MIT</span>
       </div>
     </div>
-    <div class="foot">365 开源计划 #012<span>·</span>MIT<span>·</span>纯本地离线，不上传音视频</div>
-  </div>
+
+    <div class="hero-copy">
+      <h1>拖进音视频，离线直出字幕</h1>
+      <p class="lead">中文粤语强于 Whisper，纯 CPU 约 10 倍实时，内置实时字幕</p>
+    </div>
+  </header>
+
+  <section class="deck" aria-label="音频波形与时间戳字幕轨道示意">
+    <div class="playhead-cap">00:12.960</div>
+    <div class="playhead-line" aria-hidden="true"></div>
+
+    <div class="ruler">
+      <div class="ruler-corner" aria-hidden="true"></div>
+      <div class="ruler-scale">
+        <span class="tc-mark is-start">00:00</span>
+        <span class="tc-mark is-5">00:05</span>
+        <span class="tc-mark is-10">00:10</span>
+        <span class="tc-mark is-15">00:15</span>
+        <span class="tc-mark is-end">00:20</span>
+        <!-- Exact 1-second ruler ticks across 1052px (20 intervals = 52.6px each) -->
+        <svg class="ruler-ticks" viewBox="0 0 1052 12" preserveAspectRatio="none" aria-hidden="true">
+          <g stroke="#3A4456" stroke-width="1">
+            <!-- Major 5s ticks -->
+            <line x1="0.5" y1="2" x2="0.5" y2="12" stroke="#526078"/>
+            <line x1="263" y1="2" x2="263" y2="12" stroke="#526078"/>
+            <line x1="526" y1="2" x2="526" y2="12" stroke="#526078"/>
+            <line x1="789" y1="2" x2="789" y2="12" stroke="#526078"/>
+            <line x1="1051.5" y1="2" x2="1051.5" y2="12" stroke="#526078"/>
+            <!-- Minor 1s ticks -->
+            <line x1="52.6" y1="6" x2="52.6" y2="12"/>
+            <line x1="105.2" y1="6" x2="105.2" y2="12"/>
+            <line x1="157.8" y1="6" x2="157.8" y2="12"/>
+            <line x1="210.4" y1="6" x2="210.4" y2="12"/>
+            <line x1="315.6" y1="6" x2="315.6" y2="12"/>
+            <line x1="368.2" y1="6" x2="368.2" y2="12"/>
+            <line x1="420.8" y1="6" x2="420.8" y2="12"/>
+            <line x1="473.4" y1="6" x2="473.4" y2="12"/>
+            <line x1="578.6" y1="6" x2="578.6" y2="12"/>
+            <line x1="631.2" y1="6" x2="631.2" y2="12"/>
+            <line x1="683.8" y1="6" x2="683.8" y2="12"/>
+            <line x1="736.4" y1="6" x2="736.4" y2="12"/>
+            <line x1="841.6" y1="6" x2="841.6" y2="12"/>
+            <line x1="894.2" y1="6" x2="894.2" y2="12"/>
+            <line x1="946.8" y1="6" x2="946.8" y2="12"/>
+            <line x1="999.4" y1="6" x2="999.4" y2="12"/>
+          </g>
+        </svg>
+      </div>
+    </div>
+
+    <div class="track track-wave">
+      <div class="track-head">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <rect x="1" y="6" width="2" height="4" rx="1" fill="#60A5FA"/>
+          <rect x="4.5" y="3" width="2" height="10" rx="1" fill="#60A5FA"/>
+          <rect x="8" y="1.5" width="2" height="13" rx="1" fill="#60A5FA"/>
+          <rect x="11.5" y="4" width="2" height="8" rx="1" fill="#60A5FA"/>
+        </svg>
+        <span>音轨</span>
+      </div>
+      <div class="track-lane">
+        <!-- Three speech bursts aligned to Cue 1 (0..312), Cue 2 (326..726), Cue 3 (740..1052), playhead at x=682 -->
+        <svg class="wave-svg" viewBox="0 0 1052 60" preserveAspectRatio="none" aria-hidden="true">
+          <line x1="0" y1="30" x2="1052" y2="30" stroke="#262C38" stroke-width="1"/>
+
+          <!-- Burst 1: x=6..304 (transcribed, cobalt) -->
+          <g fill="#3B82F6">
+            <rect x="6" y="24" width="4" height="12" rx="2"/>
+            <rect x="15" y="19" width="4" height="22" rx="2"/>
+            <rect x="24" y="13" width="4" height="34" rx="2"/>
+            <rect x="33" y="17" width="4" height="26" rx="2"/>
+            <rect x="42" y="10" width="4" height="40" rx="2"/>
+            <rect x="51" y="14" width="4" height="32" rx="2"/>
+            <rect x="60" y="20" width="4" height="20" rx="2"/>
+            <rect x="69" y="12" width="4" height="36" rx="2"/>
+            <rect x="78" y="7" width="4" height="46" rx="2"/>
+            <rect x="87" y="15" width="4" height="30" rx="2"/>
+            <rect x="96" y="22" width="4" height="16" rx="2"/>
+            <rect x="105" y="16" width="4" height="28" rx="2"/>
+            <rect x="114" y="11" width="4" height="38" rx="2"/>
+            <rect x="123" y="8" width="4" height="44" rx="2"/>
+            <rect x="132" y="18" width="4" height="24" rx="2"/>
+            <rect x="141" y="23" width="4" height="14" rx="2"/>
+            <rect x="150" y="15" width="4" height="30" rx="2"/>
+            <rect x="159" y="10" width="4" height="40" rx="2"/>
+            <rect x="168" y="14" width="4" height="32" rx="2"/>
+            <rect x="177" y="21" width="4" height="18" rx="2"/>
+            <rect x="186" y="16" width="4" height="28" rx="2"/>
+            <rect x="195" y="9" width="4" height="42" rx="2"/>
+            <rect x="204" y="13" width="4" height="34" rx="2"/>
+            <rect x="213" y="19" width="4" height="22" rx="2"/>
+            <rect x="222" y="12" width="4" height="36" rx="2"/>
+            <rect x="231" y="17" width="4" height="26" rx="2"/>
+            <rect x="240" y="22" width="4" height="16" rx="2"/>
+            <rect x="249" y="15" width="4" height="30" rx="2"/>
+            <rect x="258" y="11" width="4" height="38" rx="2"/>
+            <rect x="267" y="18" width="4" height="24" rx="2"/>
+            <rect x="276" y="21" width="4" height="18" rx="2"/>
+            <rect x="285" y="24" width="4" height="12" rx="2"/>
+            <rect x="294" y="26" width="4" height="8" rx="2"/>
+            <rect x="303" y="27" width="4" height="6" rx="2"/>
+          </g>
+
+          <!-- VAD silence gap 1 (312..326) -->
+          <g fill="#334155">
+            <rect x="313" y="28" width="4" height="4" rx="2"/>
+            <rect x="321" y="28" width="4" height="4" rx="2"/>
+          </g>
+
+          <!-- Burst 2a: x=330..676 (active burst up to playhead at x=682, bright cobalt-sky) -->
+          <g fill="#60A5FA">
+            <rect x="330" y="23" width="4" height="14" rx="2"/>
+            <rect x="339" y="17" width="4" height="26" rx="2"/>
+            <rect x="348" y="11" width="4" height="38" rx="2"/>
+            <rect x="357" y="6" width="4" height="48" rx="2"/>
+            <rect x="366" y="13" width="4" height="34" rx="2"/>
+            <rect x="375" y="18" width="4" height="24" rx="2"/>
+            <rect x="384" y="9" width="4" height="42" rx="2"/>
+            <rect x="393" y="5" width="4" height="50" rx="2"/>
+            <rect x="402" y="12" width="4" height="36" rx="2"/>
+            <rect x="411" y="19" width="4" height="22" rx="2"/>
+            <rect x="420" y="14" width="4" height="32" rx="2"/>
+            <rect x="429" y="8" width="4" height="44" rx="2"/>
+            <rect x="438" y="11" width="4" height="38" rx="2"/>
+            <rect x="447" y="20" width="4" height="20" rx="2"/>
+            <rect x="456" y="15" width="4" height="30" rx="2"/>
+            <rect x="465" y="7" width="4" height="46" rx="2"/>
+            <rect x="474" y="10" width="4" height="40" rx="2"/>
+            <rect x="483" y="16" width="4" height="28" rx="2"/>
+            <rect x="492" y="12" width="4" height="36" rx="2"/>
+            <rect x="501" y="6" width="4" height="48" rx="2"/>
+            <rect x="510" y="13" width="4" height="34" rx="2"/>
+            <rect x="519" y="9" width="4" height="42" rx="2"/>
+            <rect x="528" y="15" width="4" height="30" rx="2"/>
+            <rect x="537" y="19" width="4" height="22" rx="2"/>
+            <rect x="546" y="11" width="4" height="38" rx="2"/>
+            <rect x="555" y="6" width="4" height="48" rx="2"/>
+            <rect x="564" y="14" width="4" height="32" rx="2"/>
+            <rect x="573" y="18" width="4" height="24" rx="2"/>
+            <rect x="582" y="12" width="4" height="36" rx="2"/>
+            <rect x="591" y="8" width="4" height="44" rx="2"/>
+            <rect x="600" y="15" width="4" height="30" rx="2"/>
+            <rect x="609" y="21" width="4" height="18" rx="2"/>
+            <rect x="618" y="13" width="4" height="34" rx="2"/>
+            <rect x="627" y="9" width="4" height="42" rx="2"/>
+            <rect x="636" y="16" width="4" height="28" rx="2"/>
+            <rect x="645" y="12" width="4" height="36" rx="2"/>
+            <rect x="654" y="18" width="4" height="24" rx="2"/>
+            <rect x="663" y="14" width="4" height="32" rx="2"/>
+            <rect x="672" y="19" width="4" height="22" rx="2"/>
+          </g>
+
+          <!-- Burst 2b: x=686..722 (remaining tail of active burst right of playhead) -->
+          <g fill="#93C5FD">
+            <rect x="687" y="16" width="4" height="28" rx="2"/>
+            <rect x="696" y="21" width="4" height="18" rx="2"/>
+            <rect x="705" y="24" width="4" height="12" rx="2"/>
+            <rect x="714" y="26" width="4" height="8" rx="2"/>
+          </g>
+
+          <!-- VAD silence gap 2 (726..740) -->
+          <g fill="#334155">
+            <rect x="726" y="28" width="4" height="4" rx="2"/>
+            <rect x="734" y="28" width="4" height="4" rx="2"/>
+          </g>
+
+          <!-- Burst 3: x=744..1046 (upcoming, muted slate) -->
+          <g fill="#475569">
+            <rect x="744" y="24" width="4" height="12" rx="2"/>
+            <rect x="753" y="18" width="4" height="24" rx="2"/>
+            <rect x="762" y="13" width="4" height="34" rx="2"/>
+            <rect x="771" y="16" width="4" height="28" rx="2"/>
+            <rect x="780" y="10" width="4" height="40" rx="2"/>
+            <rect x="789" y="14" width="4" height="32" rx="2"/>
+            <rect x="798" y="20" width="4" height="20" rx="2"/>
+            <rect x="807" y="11" width="4" height="38" rx="2"/>
+            <rect x="816" y="8" width="4" height="44" rx="2"/>
+            <rect x="825" y="16" width="4" height="28" rx="2"/>
+            <rect x="834" y="21" width="4" height="18" rx="2"/>
+            <rect x="843" y="14" width="4" height="32" rx="2"/>
+            <rect x="852" y="9" width="4" height="42" rx="2"/>
+            <rect x="861" y="15" width="4" height="30" rx="2"/>
+            <rect x="870" y="19" width="4" height="22" rx="2"/>
+            <rect x="879" y="12" width="4" height="36" rx="2"/>
+            <rect x="888" y="16" width="4" height="28" rx="2"/>
+            <rect x="897" y="22" width="4" height="16" rx="2"/>
+            <rect x="906" y="14" width="4" height="32" rx="2"/>
+            <rect x="915" y="10" width="4" height="40" rx="2"/>
+            <rect x="924" y="15" width="4" height="30" rx="2"/>
+            <rect x="933" y="19" width="4" height="22" rx="2"/>
+            <rect x="942" y="13" width="4" height="34" rx="2"/>
+            <rect x="951" y="17" width="4" height="26" rx="2"/>
+            <rect x="960" y="21" width="4" height="18" rx="2"/>
+            <rect x="969" y="15" width="4" height="30" rx="2"/>
+            <rect x="978" y="12" width="4" height="36" rx="2"/>
+            <rect x="987" y="18" width="4" height="24" rx="2"/>
+            <rect x="996" y="21" width="4" height="18" rx="2"/>
+            <rect x="1005" y="24" width="4" height="12" rx="2"/>
+            <rect x="1014" y="26" width="4" height="8" rx="2"/>
+            <rect x="1023" y="27" width="4" height="6" rx="2"/>
+            <rect x="1032" y="28" width="4" height="4" rx="2"/>
+            <rect x="1041" y="28" width="4" height="4" rx="2"/>
+          </g>
+        </svg>
+      </div>
+    </div>
+
+    <div class="track track-cues">
+      <div class="track-head">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="#93C5FD" stroke-width="1.5"/>
+          <line x1="4" y1="8.5" x2="12" y2="8.5" stroke="#93C5FD" stroke-width="1.5" stroke-linecap="round"/>
+          <line x1="4" y1="11" x2="9.5" y2="11" stroke="#93C5FD" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+        <span>字幕轨</span>
+      </div>
+      <div class="track-lane">
+        <div class="cue-strip">
+          <div class="cue">
+            <span class="cue-ts">00:00.120</span>
+            <span class="cue-text">拖入音视频自动转写</span>
+          </div>
+          <div class="cue is-active">
+            <span class="cue-ts">00:06.200 - 00:13.800</span>
+            <span class="cue-text">纯本地运行，不上传音视频</span>
+          </div>
+          <div class="cue">
+            <span class="cue-ts">00:14.120</span>
+            <span class="cue-text">逐句试听，一键导出字幕</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <footer class="deck-foot">
+      <div class="exports">
+        <span class="exports-label">导出格式</span>
+        <span class="fmt">.srt</span>
+        <span class="fmt">.vtt</span>
+        <span class="fmt">.txt</span>
+        <span class="fmt">.json</span>
+      </div>
+      <div class="series">365 开源计划 #012</div>
+    </footer>
+  </section>
 </body>
 </html>
