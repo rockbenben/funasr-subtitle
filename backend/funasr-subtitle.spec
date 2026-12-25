@@ -16,7 +16,11 @@
 import sys
 import types
 import importlib.machinery
-from PyInstaller.utils.hooks import collect_all, collect_submodules
+from PyInstaller.utils.hooks import (
+    collect_all,
+    collect_delvewheel_libs_directory,
+    collect_submodules,
+)
 
 datas = []
 binaries = []
@@ -50,6 +54,15 @@ if "torch" not in sys.modules:
 for pkg in ["funasr_onnx", "librosa", "scipy", "sklearn"]:
     d, b, h = _grab(pkg)
     datas += d; binaries += b; hiddenimports += h
+
+# delvewheel 包（如 sentencepiece 0.2.3+ / soxr 1.2+ / llvmlite）可能共享同名哈希 DLL
+# （如 msvcp140-<hash>.dll）；PyInstaller 按搜索路径顺序只会从先命中的 .libs 拷贝一份，
+# 导致另一包的 .libs 缺该 DLL，运行时加载失败。显式保留各包完整的 .libs 目录。
+for _dw_pkg in ("sentencepiece", "soxr", "llvmlite"):
+    try:
+        datas, binaries = collect_delvewheel_libs_directory(_dw_pkg, datas=datas, binaries=binaries)
+    except Exception as e:
+        print(f"[funasr-subtitle.spec] collect_delvewheel_libs_directory({_dw_pkg}) skipped: {e}")
 
 # funasr_onnx 子模块双保险
 hiddenimports += [
