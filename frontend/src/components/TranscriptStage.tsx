@@ -266,7 +266,7 @@ export default function TranscriptStage({
                 </span>
                 <span className="cue-text">
                   {seg.speaker && (
-                    <Tag color="gold" style={{ marginRight: 8 }}>
+                    <Tag color="blue" style={{ marginRight: 8 }}>
                       {seg.speaker}
                     </Tag>
                   )}

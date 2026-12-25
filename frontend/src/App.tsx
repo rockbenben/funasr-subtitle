@@ -13,7 +13,6 @@ import {
   AudioOutlined,
   CloudDownloadOutlined,
   DesktopOutlined,
-  PlusOutlined,
   PoweroffOutlined,
   ReloadOutlined,
   SlidersOutlined,
@@ -838,7 +837,14 @@ export default function App() {
 
       {/* 全局顶栏：仅 3 个锚点 */}
       <header className="top-rail">
-        <span className="brand-mark">funasr-subtitle</span>
+        <span className="brand-mark">
+          <span className="brand-badge" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+              <path d="M2.5 6.5v3M5.5 4v8M8.5 2.5v11M11.5 5v6M14 7v2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+            </svg>
+          </span>
+          funasr-subtitle
+        </span>
 
         <div className="mode-switch">
           <Segmented
@@ -925,7 +931,7 @@ export default function App() {
               <Progress
                 percent={Math.round(stageState.percent)}
                 showInfo={false}
-                strokeColor={STUDIO.amber}
+                strokeColor={STUDIO.accent}
                 status="active"
               />
               <div className="focus-footer">
@@ -951,7 +957,7 @@ export default function App() {
               <Progress
                 percent={Math.round(stageState.percent)}
                 showInfo={false}
-                strokeColor={{ from: STUDIO.amber, to: STUDIO.amberSoft }}
+                strokeColor={{ from: STUDIO.accent, to: STUDIO.accentSoft }}
                 status="active"
               />
               <div className="pipeline-track" aria-label="转写阶段">
@@ -1046,18 +1052,28 @@ export default function App() {
         ) : mode === "file" ? (
           /* State 0：就绪画布 */
           <div className="stage-centered">
-            <button
-              type="button"
-              className={`drop-canvas${windowDragging ? " is-dragging" : ""}`}
-              onClick={openFilePicker}
-            >
-              <span className="drop-glyph" aria-hidden="true">
-                <PlusOutlined />
-              </span>
-              <h1 className="drop-title">拖入音视频，立即生成字幕</h1>
-              <p className="drop-subtitle">或点击选择本地文件，纯离线不上传</p>
-              <p className="drop-formats">MP4 · MKV · MOV · MP3 · WAV 等常见格式</p>
-            </button>
+            <div className="drop-shell">
+              <button
+                type="button"
+                className={`drop-canvas${windowDragging ? " is-dragging" : ""}`}
+                onClick={openFilePicker}
+              >
+                <span className="drop-glyph" aria-hidden="true">
+                  <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
+                    <path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                  </svg>
+                </span>
+                <h1 className="drop-title">拖入音视频，立即生成字幕</h1>
+                <p className="drop-subtitle">点击选择本地文件，纯离线不上传</p>
+                <div className="drop-format-chips" aria-label="支持常见音视频格式">
+                  <span className="format-chip">MP4</span>
+                  <span className="format-chip">MKV</span>
+                  <span className="format-chip">MOV</span>
+                  <span className="format-chip">MP3</span>
+                  <span className="format-chip">WAV</span>
+                </div>
+              </button>
+            </div>
 
             <button
               type="button"
@@ -1090,7 +1106,7 @@ export default function App() {
                   <div>
                     <Progress
                       percent={Math.round(liveDl.percent)}
-                      strokeColor={STUDIO.amber}
+                      strokeColor={STUDIO.accent}
                       status="active"
                     />
                     <span className="drawer-hint mono">{liveDl.detail}</span>

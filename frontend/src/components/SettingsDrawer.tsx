@@ -297,7 +297,7 @@ export default function SettingsDrawer({
               >
                 <div className="model-option-head">
                   <span className="model-option-name">{model.name}</span>
-                  {selected && <CheckOutlined style={{ color: STUDIO.amberSoft, fontSize: 13 }} />}
+                  {selected && <CheckOutlined style={{ color: STUDIO.accent, fontSize: 13 }} />}
                 </div>
                 <div className="model-option-meta">
                   <span>约 {formatSize(model.size_mb)}</span>
@@ -316,7 +316,7 @@ export default function SettingsDrawer({
                         e.stopPropagation();
                         void startDownload(model.id);
                       }}
-                      style={{ color: STUDIO.amberSoft, paddingInline: 6 }}
+                      style={{ color: STUDIO.accent, paddingInline: 6 }}
                     >
                       {isDownloading ? "下载中" : "提前下载"}
                     </Button>
@@ -325,7 +325,7 @@ export default function SettingsDrawer({
 
                 {isDownloading && (
                   <div style={{ marginTop: 8 }}>
-                    <Progress percent={Math.round(dlPercent)} strokeColor={STUDIO.amber} size="small" />
+                    <Progress percent={Math.round(dlPercent)} strokeColor={STUDIO.accent} size="small" />
                     {dlDetail && (
                       <span className="mono drawer-hint" style={{ fontSize: 11 }}>
                         {dlDetail}
@@ -385,7 +385,7 @@ export default function SettingsDrawer({
               onChange={toggleDiarization}
             />
           </div>
-          {diarNotice && <span className="drawer-hint" style={{ color: STUDIO.amberSoft }}>{diarNotice}</span>}
+          {diarNotice && <span className="drawer-hint" style={{ color: STUDIO.accent }}>{diarNotice}</span>}
         </div>
       )}
 

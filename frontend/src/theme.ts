@@ -1,19 +1,24 @@
 import { theme, type ThemeConfig } from "antd";
 
-// 暖炭灰底 + 单一琥珀强调色；破坏性操作用暗红。
-// 等宽字体仅用于时间码与数字，界面正文走系统 CJK 无衬线。
+// 明亮工作室主题（Daylight Studio）：清爽浅灰画布 + 纯白浮层舞台 + 克制钴蓝主色。
+// 等宽字体仅用于时间码与数字，正文走系统 CJK 无衬线。
 export const STUDIO = {
-  bg: "#141210",
-  bgElevated: "#1C1915",
-  container: "#201C16",
-  border: "#3A342B",
-  borderSubtle: "#2B2620",
-  text: "#ECE4D5",
-  textDim: "#A89C86",
-  amber: "#E8A33D",
-  amberSoft: "#F0BE6E",
-  rec: "#E5544B",
-  ok: "#7FB069",
+  bg: "#F4F5F7",
+  bgElevated: "#FFFFFF",
+  container: "#FFFFFF",
+  border: "#DDE1E8",
+  borderSubtle: "#E8EBF0",
+  text: "#111827",
+  textDim: "#525C6B",
+  accent: "#1D4ED8",
+  accentSoft: "#2563EB",
+  accentTint: "#EFF4FF",
+  rec: "#C81E1E",
+  ok: "#15803D",
+  // 独立悬浮字幕窗（覆盖在网课/视频之上时使用高对比深色影院底）
+  pipBg: "#14161A",
+  pipText: "#F8FAFC",
+  pipDim: "#94A3B8",
 };
 
 const CJK_SANS =
@@ -21,10 +26,10 @@ const CJK_SANS =
 export const MONO = '"Space Mono","SFMono-Regular",Menlo,Consolas,monospace';
 
 export const studioTheme: ThemeConfig = {
-  algorithm: theme.darkAlgorithm,
+  algorithm: theme.defaultAlgorithm,
   token: {
-    colorPrimary: STUDIO.amber,
-    colorInfo: STUDIO.amber,
+    colorPrimary: STUDIO.accent,
+    colorInfo: STUDIO.accent,
     colorError: STUDIO.rec,
     colorSuccess: STUDIO.ok,
     colorBgBase: STUDIO.bg,
@@ -34,11 +39,10 @@ export const studioTheme: ThemeConfig = {
     colorBorderSecondary: STUDIO.borderSubtle,
     colorText: STUDIO.text,
     colorTextSecondary: STUDIO.textDim,
-    // Typography type="secondary" 读取 colorTextDescription，与 colorTextSecondary 保持一致。
     colorTextTertiary: STUDIO.textDim,
     colorTextDescription: STUDIO.textDim,
-    colorTextPlaceholder: "#948976",
-    controlOutline: "rgba(232, 163, 61, 0.55)",
+    colorTextPlaceholder: "#6B7280",
+    controlOutline: "rgba(29, 78, 216, 0.28)",
     controlOutlineWidth: 2,
     fontFamily: CJK_SANS,
     fontFamilyCode: MONO,
@@ -46,25 +50,28 @@ export const studioTheme: ThemeConfig = {
     borderRadiusLG: 14,
     wireframe: false,
     controlHeight: 36,
-    boxShadow: "0 12px 36px -12px rgba(0, 0, 0, 0.65)",
+    boxShadow: "0 10px 30px -12px rgba(15, 23, 42, 0.12)",
   },
   components: {
     Button: {
       fontWeight: 600,
-      primaryShadow: "none",
-      defaultShadow: "none",
-      primaryColor: "#1A1610",
+      primaryShadow: "0 1px 2px rgba(29, 78, 216, 0.25)",
+      defaultShadow: "0 1px 2px rgba(15, 23, 42, 0.04)",
+      primaryColor: "#FFFFFF",
     },
     Segmented: {
-      itemSelectedBg: STUDIO.amber,
-      itemSelectedColor: "#1A1610",
-      trackBg: "#1A1713",
+      itemSelectedBg: "#FFFFFF",
+      itemSelectedColor: STUDIO.text,
+      itemColor: STUDIO.textDim,
+      itemHoverColor: STUDIO.text,
+      trackBg: "#EAECF0",
+      boxShadowTertiary: "0 1px 3px rgba(15, 23, 42, 0.10), 0 1px 1px rgba(15, 23, 42, 0.04)",
     },
-    Progress: { defaultColor: STUDIO.amber },
-    Steps: { colorPrimary: STUDIO.amber, colorTextLightSolid: "#1A1610" },
-    Select: { optionSelectedBg: "rgba(232, 163, 61, 0.16)" },
-    Input: { activeShadow: "0 0 0 2px rgba(232, 163, 61, 0.18)" },
-    Drawer: { colorBgElevated: "#181512" },
-    Dropdown: { colorBgElevated: "#1E1A15" },
+    Progress: { defaultColor: STUDIO.accent },
+    Steps: { colorPrimary: STUDIO.accent, colorTextLightSolid: "#FFFFFF" },
+    Select: { optionSelectedBg: STUDIO.accentTint },
+    Input: { activeShadow: "0 0 0 2px rgba(29, 78, 216, 0.16)" },
+    Drawer: { colorBgElevated: "#FFFFFF" },
+    Dropdown: { colorBgElevated: "#FFFFFF" },
   },
 };
