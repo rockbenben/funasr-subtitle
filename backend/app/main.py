@@ -194,9 +194,11 @@ def _start_tray(url: str, shutdown) -> None:  # noqa: ANN001
     except Exception:  # noqa: BLE001  # 缺 pystray/pillow 时静默跳过托盘（可选功能）
         return
 
-    img = Image.new("RGB", (64, 64), (32, 32, 40))
+    img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.ellipse((14, 14, 50, 50), fill=(90, 160, 255))
+    d.rounded_rectangle((0, 0, 63, 63), radius=16, fill=(29, 78, 216, 255))
+    for x, y0, y1 in ((12, 25, 39), (21, 17, 47), (30, 11, 53), (39, 18, 46), (48, 25, 39)):
+        d.rounded_rectangle((x, y0, x + 5, y1), radius=2, fill=(255, 255, 255, 255))
 
     def _open(icon, item):  # noqa: ANN001
         webbrowser.open(url)

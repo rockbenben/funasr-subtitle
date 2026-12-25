@@ -1,4 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="funasr-subtitle">
-  <!-- 字幕框 + 左下尾巴，一个连通剪影；那条横线是镂空，只在 32px 以上才读得出 -->
-  <path fill="#E8A33D" fill-rule="evenodd" d="M14 6H50a8 8 0 0 1 8 8v24a8 8 0 0 1-8 8H32l-12 12V46H14a8 8 0 0 1-8-8V14a8 8 0 0 1 8-8ZM16 22h32v8H16Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="funasr-subtitle">
+  <rect width="64" height="64" rx="16" fill="#1D4ED8"/>
+  <rect x="11.5" y="25" width="5" height="14" rx="2.5" fill="#FFFFFF"/>
+  <rect x="20.5" y="17" width="5" height="30" rx="2.5" fill="#FFFFFF"/>
+  <rect x="29.5" y="11" width="5" height="42" rx="2.5" fill="#FFFFFF"/>
+  <rect x="38.5" y="18" width="5" height="28" rx="2.5" fill="#FFFFFF"/>
+  <rect x="47.5" y="25" width="5" height="14" rx="2.5" fill="#FFFFFF"/>
 </svg>
