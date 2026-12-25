@@ -278,3 +278,24 @@ def test_attach_words_leaves_segments_without_tokens_alone():
     segs = [Segment(start_ms=0, end_ms=100, text="无")]
     attach_words(segs, [("有", 500)])
     assert segs[0].words is None
+
+
+# ---- 韩语按空格词边界断行（FunASR #4081）----
+
+def test_split_long_korean_breaks_at_spaces_not_mid_word():
+    # "구분하는 자막" 宽度为 6（空格不计），在空格边界断成 ["명확하게", "구분하는 자막"]，不拆词
+    assert split_sentences("명확하게 구분하는 자막", max_chars=6) == ["명확하게", "구분하는 자막"]
+    assert split_sentences("명확하게 구분하는 자막", max_chars=5) == ["명확하게", "구분하는", "자막"]
+    # 无空格超长韩文词不从词中硬拆
+    assert split_sentences("초장문단어테스트입니다", max_chars=4) == ["초장문단어테스트입니다"]
+
+
+def test_timed_korean_breaks_at_word_boundary():
+    # 即使上游逐音节给出且行宽超过 max_chars=2，也必须等到空格边界再断，不在词中断行
+    syllables = [
+        ("명", 0), ("확", 50), ("하", 100), ("게", 150),
+        (" 구", 300), ("분", 350), ("하", 400), ("는", 450),
+    ]
+    segs = segment_timed(syllables, 600, max_chars=2)
+    assert [s.text for s in segs] == ["명확하게", "구분하는"]
+    assert [(s.start_ms, s.end_ms) for s in segs] == [(0, 300), (300, 600)]

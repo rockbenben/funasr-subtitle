@@ -181,3 +181,62 @@ def test_english_sentence_split_preserves_word_ends():
     assert [w.text for s in segs for w in s.words] == text.split()
     assert [[w.start_ms, w.end_ms] for s in segs for w in s.words] == times
 
+
+def test_partial_timing_sentence_info_keeps_vad_cue_and_aligned_words():
+    """FunASR 1.4.30 (#4083)：部分 VAD 段无词级时间时，保留各自区间且合并时不错位借用时间。"""
+    res = [{
+        "text": "go B2",
+        "sentence_info": [
+            {"text": "go", "start": 100, "end": 900, "timestamp": []},
+            {"text": "B2", "start": 1150, "end": 1450, "timestamp": [[1150, 1250], [1250, 1450]]},
+        ],
+    }]
+    segs = _segs(res, max_chars=30, total_ms=2000)
+    assert [(s.text, s.start_ms, s.end_ms) for s in segs] == [
+        ("go", 100, 900),
+        ("B2", 1150, 1450),
+    ]
+    assert segs[0].words is None
+    assert [(w.text, w.start_ms, w.end_ms) for w in segs[1].words] == [
+        ("B", 1150, 1250), ("2", 1250, 1450),
+    ]
+
+    # max_chars=0 合并无标点相邻段时，混合有无逐词时间必须清空 words，绝不能错位对齐
+    merged = _segs(res, max_chars=0, total_ms=2000)
+    assert [s.text for s in merged] == ["go B2"]
+    assert (merged[0].start_ms, merged[0].end_ms) == (100, 1450)
+    assert merged[0].words is None
+
+
+def test_words_from_times_aligns_korean_space_words():
+    eng = FunasrFullEngine.__new__(FunasrFullEngine)
+    words = eng._words_from_times("접시의 물", [[0, 300], [350, 500]])
+    assert [(w.text, w.start_ms, w.end_ms) for w in words] == [
+        ("접시의", 0, 300), ("물", 350, 500),
+    ]
+
+
+def test_full_sensevoice_requests_merge_korean_subwords():
+    """FunASR 1.4.30 (#4098)：SenseVoice 开启 merge_korean_subwords，Paraformer 不传。"""
+    import numpy as np
+
+    from app.engine.base import EngineOptions
+    from app.models.registry import PARAFORMER_ZH, SENSEVOICE
+
+    class FakeModel:
+        def __init__(self):
+            self.seen = {}
+
+        def generate(self, **kw):
+            self.seen.update(kw)
+            return [{"text": "접시의 물", "words": ["접시의", "물"],
+                     "timestamp": [[0, 300], [350, 500]]}]
+
+    for spec, expected in [(SENSEVOICE, True), (PARAFORMER_ZH, False)]:
+        fake = FakeModel()
+        eng = FunasrFullEngine(EngineOptions(spec.id, ""))
+        eng._model = fake
+        eng._loaded = True
+        eng.transcribe(np.zeros(1600, dtype=np.float32), 16000, JobOptions(language="ko"))
+        assert fake.seen.get("merge_korean_subwords", False) is expected
+

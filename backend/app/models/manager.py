@@ -15,8 +15,10 @@
 """
 from __future__ import annotations
 
+import contextlib
+import os
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import ClassVar
 
@@ -76,6 +78,19 @@ def _snapshot(
 
 def _has_full_files(d: Path) -> bool:
     return all((d / name).exists() for name in _FULL_REQUIRED)
+
+
+@contextlib.contextmanager
+def funasr_local_only(enabled: bool) -> Iterator[None]:
+    """FunASR 1.4.30 (#4097)：所有组件均已本地缓存时启用纯离线加载，避免访问 ModelScope。"""
+    if not enabled or "FUNASR_MODELSCOPE_LOCAL_ONLY" in os.environ:
+        yield
+        return
+    os.environ["FUNASR_MODELSCOPE_LOCAL_ONLY"] = "1"
+    try:
+        yield
+    finally:
+        os.environ.pop("FUNASR_MODELSCOPE_LOCAL_ONLY", None)
 
 
 class ModelManager:
@@ -289,6 +304,12 @@ class ModelManager:
     def full_total_mb(self, model_id: str) -> float:
         """完整后端跑这个模型要下载的总量（ASR + VAD + 必要时 punc），用于 UI 展示体积。"""
         return sum(size for _repo, size in self._full_parts(get_model(model_id)))
+
+    def full_local_dir(
+        self, repo: str, required: tuple[str, ...] = _FULL_REQUIRED
+    ) -> Path | None:
+        """定位已缓存的完整版仓库目录（兼容平铺 / 新快照 / 旧布局），缺文件返回 None。"""
+        return self._find_dir(repo, lambda d: all((d / name).exists() for name in required))
 
     def full_downloaded(self, model_id: str) -> bool:
         """完整后端「模型已就位」的判据：_full_parts 里每个 pt 仓库都含 model.pt + config.yaml。"""

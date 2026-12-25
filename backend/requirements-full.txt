@@ -13,7 +13,7 @@
 #
 # numpy 这里不设上界：torch 那条线能跑 numpy 2.x；而 pyproject（onnx 线）因为
 # funasr-onnx 要求 numpy<=1.26.4，必须锁在 1.x。两条线的 numpy 不一样，别混装。
-funasr==1.4.24
+funasr==1.4.30
 fastapi>=0.162
 uvicorn[standard]>=0.54
 pydantic>=2.14

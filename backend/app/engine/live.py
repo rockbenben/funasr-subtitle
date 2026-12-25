@@ -7,6 +7,7 @@ import numpy as np
 
 from ..config import NUM_THREADS, model_cache_dir
 from ..models import ModelManager
+from ..models.manager import funasr_local_only
 from ..models.registry import STREAMING_PARAFORMER
 from . import backend
 from .torch_device import disable_cuda, incompatible_cuda, torch_device
@@ -26,15 +27,17 @@ class LiveEngine:
             from funasr import AutoModel
 
             device = torch_device()
-            with manager.download_lock(spec.id):
+            local_dir = manager.full_local_dir(spec.full_repo)
+            model_arg = str(local_dir) if local_dir else spec.full_model
+            with manager.download_lock(spec.id), funasr_local_only(local_dir is not None):
                 try:
-                    self.model = AutoModel(model=spec.full_model, device=device,
+                    self.model = AutoModel(model=model_arg, device=device,
                                            disable_update=True, disable_pbar=True)
                 except RuntimeError as exc:
                     if device != "cuda:0" or not incompatible_cuda(exc):
                         raise
                     disable_cuda(exc)
-                    self.model = AutoModel(model=spec.full_model, device="cpu",
+                    self.model = AutoModel(model=model_arg, device="cpu",
                                            disable_update=True, disable_pbar=True)
         else:
             from .funasr_engine import _ensure_funasr

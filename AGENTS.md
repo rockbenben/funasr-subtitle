@@ -63,7 +63,7 @@
 
 - onnx 线的 numpy 必须 `<2`（`funasr-onnx` 声明 `numpy<=1.26.4`）；torch 线不限。**两条线别装进同一个 venv**。
 - CUDA 构建只用正式稳定版，版本与源以 `backend/requirements-cuda.txt` 为准；兼容性与实测记录见 [技术正本 §0](backend/app/engine/README.md#0-已验证的依赖版本2026-10)。
-- `funasr-onnx` 下限是 **0.4.9**：实时 Paraformer 依赖上游修过的短包、空尾包和流式缓存，降回 0.4.3 会让 `/ws/live` 崩。本机 `.venv` 里这份 0.4.9 的 METADATA 逐条列了 #3827/#3831/#3838/#3842/#3846/#3847 等 wrapper 修复，是带上游 hotfix 的版本，别按「官方 0.4.3」去理解。
+- `funasr-onnx` 下限是 **0.4.13**：实时 Paraformer 依赖上游修过的短包、空尾包（含 #4220 上下文帧缓冲）和流式缓存，离线 FSMN-VAD 依赖 6000 帧边界修复（#4221），ContextualParaformer 依赖超长/空热词边界保护（#3882）；降回旧版会让实时或边界音频出问题。
 - `onnxruntime-directml` **故意不在依赖里**：它和纯 CPU 版 `onnxruntime` 同名互相覆盖，且实测比 CPU 慢 ~2.8×。前端 `useGpu = false` 也是因此——别「顺手加回来」。
 - Python 锁 `>=3.11,<3.12`（numpy 1.x 只出到 3.12）。
 

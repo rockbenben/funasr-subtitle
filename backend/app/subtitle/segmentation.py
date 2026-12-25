@@ -26,8 +26,10 @@ _TERMINALS = "。！？!?…"
 _SOFT = "，,、；;：:"
 # 实义字符（中日韩 + 字母数字）；没有实义字符的片段视为「纯标点」，应并入上一句
 _WORD = re.compile(r"[\w一-鿿぀-ヿ가-힯]")
-# 中日韩表意字符（可在任意字处断行；拉丁词不可中途断）
+# 中日韩宽字符（显示宽度=1；拉丁/数字等=0.5）
 _CJK = re.compile(r"[一-鿿぀-ヿ가-힯]")
+# 可在任意字边界断行的脚本（仅汉字与假名）；韩文谚文以空格分词，不在词中断行（FunASR #4081）
+_CHAR_BREAKABLE = re.compile(r"[一-鿿぀-ヿ]")
 
 
 def _is_punct_only(s: str) -> bool:
@@ -185,13 +187,13 @@ def _split_long(s: str, max_chars: int) -> list[str]:
                 if s[i] == " ":
                     cut = i + 1  # 空格后切，不拆英文单词
                     break
-        if cut == -1 and _CJK.match(s[end - 1]):
-            cut = end  # CJK 可按字断
+        if cut == -1 and _CHAR_BREAKABLE.match(s[end - 1]):
+            cut = end  # 汉字/假名可按字断；韩文与拉丁词需在空格边界断
         if cut == -1:
-            # 窗口末位是拉丁、且无标点/空格可断：退回窗口内最后一个 CJK 字处切，
-            # 避免「CJK+无空格长拉丁串」被整体留成一条超宽行。
+            # 窗口末位是拉丁或韩文词、且无标点/空格可断：退回窗口内最后一个汉字/假名处切，
+            # 避免「汉字+无空格长拉丁/韩文串」被整体留成一条超宽行。
             for i in range(end - 1, start - 1, -1):
-                if _CJK.match(s[i]):
+                if _CHAR_BREAKABLE.match(s[i]):
                     cut = i + 1
                     break
         if cut == -1 or cut <= start:
@@ -249,7 +251,7 @@ def segment_timed(
         boundary = (
             (bool(last) and last in _SOFT)
             or next_starts_space
-            or (bool(_CJK.match(last)) and not next_is_punct)
+            or (bool(_CHAR_BREAKABLE.match(last)) and not next_is_punct)
         )
         too_long = max_chars > 0 and vis >= max_chars and boundary
         # 单条时长超上限也在安全边界断（专业规范 ≤7s）

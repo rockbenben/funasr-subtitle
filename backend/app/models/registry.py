@@ -94,6 +94,9 @@ FULL_VAD_REPO = "iic/speech_fsmn_vad_zh-cn-16k-common-pytorch"
 FULL_VAD_SIZE_MB = 4.0
 FULL_PUNC_REPO = "iic/punc_ct-transformer_cn-en-common-vocab471067-large"
 FULL_PUNC_SIZE_MB = 1132.0
+# cam++ 说话人分离仓库（funasr 别名 "cam++"）；不在预置下载清单里，按需下载后离线复用。
+FULL_SPK_REPO = "iic/speech_campplus_sv_zh-cn_16k-common"
+FULL_SPK_REQUIRED = ("campplus_cn_common.bin", "config.yaml")
 
 # ---- 辅助模块（共享，不在用户「模型」下拉里单列） ----
 VAD_MODEL = ModelSpec(

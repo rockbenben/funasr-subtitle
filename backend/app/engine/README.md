@@ -22,8 +22,8 @@
 
 | 包 | 组件 | 验证版本 | 验证方式 |
 | --- | --- | --- | --- |
-| CPU / onnx | `funasr-onnx` | **0.4.9**（本机 `.venv` 里这份的 METADATA 列了上游 #3827/#3831/#3838/#3842/#3846/#3847 等 wrapper 修复；`pyproject.toml` 下限 `>=0.4.9`） | 全量测试（本机收集 173 个，含实时 / CUDA 回退 / 打包闸门；CI 只装 `[dev]` 时真实推理用例 skip）+ SenseVoice / Paraformer / 热词版三条离线真实推理 + Paraformer-online 实时真实推理 |
-| CUDA / full | `funasr` | **1.4.24** | RTX 3080 Ti 上与 1.4.16 对照，SenseVoice / Paraformer / 热词 / cam++ / 实时真实推理，见下文 |
+| CPU / onnx | `funasr-onnx` | **0.4.13**（`pyproject.toml` 下限 `>=0.4.13`） | 全量测试（210 通过 / 5 跳过）+ 断网 SenseVoice / Paraformer / 超长热词 / 实时短尾包与空尾包真实推理 + HTTP API 导出，见下文 |
+| CUDA / full | `funasr` | **1.4.30**（`requirements-full.txt` 固定 `==1.4.30`） | 全量测试（207 通过 / 8 跳过）+ RTX GPU 断网 SenseVoice / Paraformer / 热词 / cam++ / 实时真实推理 + HTTP API 导出，见下文 |
 
 2026-10-27 复核过周边包：onnxruntime **1.31.1**、onnx **1.23.2**、modelscope **1.40.2**。
 两条线分别实跑过：onnx 线 numpy 1.26.4，full 线 numpy 2.4.6 + torch 2.5.1+cu121 上跑通 CUDA 推理。
@@ -91,6 +91,17 @@
   合并脚本覆盖与 SHA-256 校验通过。以上均为本机验证，未执行远端 CI 或发布。
 - 上游修复了时间戳、尾句、热词误替换及空输出批次等边界；本轮保留本项目的尾句恢复逻辑，
   不因上游版本变化删除兼容保护。VAD 默认值与各项用户设置保持原样。
+
+**2026-12-25：上游同步 `funasr` 1.4.24 → 1.4.30、`funasr-onnx` 0.4.9 → 0.4.13 并接入新特性**
+
+- 依赖升级（无额外传递依赖升级，两边 `pip check` 通过）：
+  - full 线固定正式版 [FunASR 1.4.30](https://github.com/modelscope/FunASR/releases/tag/v1.4.30)（保持 `torch`/`torchaudio` `2.8.0+cu128`、`numpy 2.4.6`）：吸收长录音说话人 UMAP float32/BF16 聚类修复（#3908/#3909/#4155）、说话人 `<2` 段平滑保护（#4141）、动态 VAD 静音阈值与 `merge_vad` 纯静音修复（#3976/#3862/#4140/#3981）、SenseVoice 多 ID 对齐与重复推理长度保护（#4082/#4090/#3931）、CIF/混排时间戳边界修复（#3929/#3935/#4150/#4163/#4164）以及空 VAD 解码保护（#3848/#3896）。
+  - onnx 线下限升至正式版 [funasr-onnx 0.4.13](https://github.com/modelscope/FunASR/releases/tag/runtime-onnx-v0.4.13)（保持 `numpy 1.26.4`）：吸收实时 Paraformer 上下文帧空尾包修复（#4220）、离线 FSMN-VAD 6000 帧边界修复（#4221）、单条 VAD 失败隔离（#4223）、ContextualParaformer 超长/空热词边界修复（#3882）、SenseVoice `use_itn` 与事件去重（#3860/#3861/#3931）及非 WAV `librosa` 直读（#3865）。复核源码：`ContextualParaformer` 仍需 `model_eb_quant.onnx` 本地复制、`CT_Transformer` 仍按 `split_size=20` 分块。
+- 接入的三项上游新特性（不新增 UI 开关）：
+  1. **离线模型直载（FunASR #4097）**：`ModelManager.full_local_dir()` 统一解析平铺 / 新快照 / 旧布局目录（含 `cam++` 的 `campplus_cn_common.bin`）。`FunasrFullEngine.load()` 与 `LiveEngine.load()` 对已缓存组件直接传本地路径，全部组件就位时临时开启 `FUNASR_MODELSCOPE_LOCAL_ONLY=1`；未缓存组件（如首次勾选说话人分离时的 `cam++`）仍走按需下载。断网复现对照：未开启前即使权重全在本地也会访问 ModelScope 并以 `model 'iic/SenseVoiceSmall' is not registered` 失败；开启后全套模型均在完全断网下秒级加载。
+  2. **韩语词级时间戳与按空格断行（FunASR #4086/#4098、#4081）**：full SenseVoice 开启 `merge_korean_subwords=True`，onnx SenseVoice 在 `_sensevoice_timed` 按同一谚文范围合并无前导 `▁` 的连续韩文子词并跳过纯韩文的中文 `ct-punc` 兜底；`subtitle/segmentation.py` 区分显示宽度（宽字符含韩文）与逐字断行脚本（仅汉字/假名），韩文按空格词边界断行而不再在词中切分。中/英/日/粤语输出不变。
+  3. **部分对齐 `sentence_info` 安全处理（FunASR #4083/#4174）**：当部分 VAD 段缺少词级时间时，保留各自区间；`_merge_to_terminal` 在一侧缺 `timestamp` 时清空合并后的残缺逐词时间，避免错位；`_words_from_times` 对含空格文本优先按词对齐。
+- 本机验证：onnx 环境 `210 passed, 5 skipped`，full 环境 `207 passed, 8 skipped`，`ruff check`、前端 `build` / 13 项对比度 / 10 项实时合同全绿；断网实机验证通过两条后端的 SenseVoice / Paraformer / 超长热词 / CAM++ / 实时短尾包与空尾包以及 HTTP API（`/api/models` → `/api/jobs` → SRT/VTT/JSON）。未验证范围：韩语真实音频实测、PyInstaller 冻结打包与远端 CI。
 
 ⚠️ 实时转写把 `funasr-onnx` 下限从 0.4.3 抬到 **0.4.9**（见第 9 节）：短包、空尾包、
 流式缓存、空 punc chunk 都是上游 0.4.4–0.4.9 陆续修的，**降回 0.4.3 会崩**。本文 1./3./6. 节

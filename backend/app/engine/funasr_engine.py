@@ -120,8 +120,22 @@ def _clean_text(text: str) -> str:
 _TERMINAL_CHARS = set("。！？!?….;")  # 含半角 . ; ：normalize 后英文句末用半角
 _PUNCT_STRIP = set("。，！？!?…；;：:、,.")  # 英文重标点前先去掉的零星标点
 _CJK_RE = re.compile(r"[一-鿿぀-ヿ가-힯]")
+# 仅汉字与假名：中文 ct-punc 兜底不用于纯韩文（会在谚文词内乱插标点，见 FunASR #4081）
+_HAN_KANA_RE = re.compile(r"[一-鿿぀-ヿ]")
 # ct-punc 给英文也加的是全角标点，纯拉丁文本转成半角更自然
 _FW2HW = {"，": ", ", "。": ". ", "！": "! ", "？": "? ", "；": "; ", "：": ": ", "、": ", "}
+
+
+def _is_hangul(ch: str) -> bool:
+    """与上游 SenseVoice (#4098) 一致：判断韩文音节与字母。"""
+    code = ord(ch)
+    return (
+        0xAC00 <= code <= 0xD7A3
+        or 0x1100 <= code <= 0x11FF
+        or 0x3130 <= code <= 0x318F
+        or 0xA960 <= code <= 0xA97F
+        or 0xD7B0 <= code <= 0xD7FF
+    )
 
 
 def _has_terminal(text: str) -> bool:
@@ -398,7 +412,7 @@ class FunasrEngine:
                     punct = _latin_punct(text, bare_text, self._punctuate)
                     report("punc", (i + 1) / n * 100.0)
                     timed = _apply_punct_to_timed(bare, punct) if _has_terminal(punct) else bare
-                elif timed and add_punct and not _has_terminal(text):
+                elif timed and add_punct and _HAN_KANA_RE.search(text) and not _has_terminal(text):
                     punct = self._punctuate(text)
                     report("punc", (i + 1) / n * 100.0)
                     if _has_terminal(punct):
@@ -505,5 +519,17 @@ class FunasrEngine:
             # 那样静音空档的时长会被缩放，按停顿断句的毫秒阈值就不准了。
             # 帧号含前置的 4 个特殊帧（_SV_PREFIX_FRAMES），所以第一个字落在段首 +210ms 左右。
             t = span_start_ms + max(frame * self._SV_FRAME_MS - self._SV_FRAME_MS // 2, 0)
-            out.append((piece, int(min(t, span_end_ms))))
+            # 对齐 FunASR 1.4.30 (#4098)：无前导 ▁ 的连续韩文子词并入前一片，
+            # 保留整词时间戳（起点取首片），其他语种与标点不受影响。
+            if (
+                not raw.startswith("▁")
+                and out
+                and out[-1][0]
+                and _is_hangul(out[-1][0][-1])
+                and _is_hangul(piece[0])
+            ):
+                prev_text, prev_t = out[-1]
+                out[-1] = (prev_text + piece, prev_t)
+            else:
+                out.append((piece, int(min(t, span_end_ms))))
         return out

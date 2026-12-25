@@ -256,3 +256,75 @@ def test_onnx_bundle_completes_existing_asr_for_offline_use(tmp_path, monkeypatc
 def test_streaming_bundle_needs_no_offline_helpers(tmp_path):
     mgr = ModelManager(root=tmp_path)
     assert mgr.onnx_parts(STREAMING_PARAFORMER.id) == [STREAMING_PARAFORMER]
+
+
+def test_full_engine_uses_local_dirs_and_local_only_when_cached(tmp_path, monkeypatch):
+    """FunASR 1.4.30 (#4097)：全部模型已缓存时传本地目录并开启 FUNASR_MODELSCOPE_LOCAL_ONLY=1。"""
+    import os
+    import sys
+    from types import SimpleNamespace
+
+    from app.engine.base import EngineOptions
+    from app.engine.funasr_full_engine import FunasrFullEngine
+    from app.engine.live import LiveEngine
+    from app.models.registry import FULL_SPK_REPO
+
+    monkeypatch.delenv("FUNASR_MODELSCOPE_LOCAL_ONLY", raising=False)
+    monkeypatch.setenv("FUNASR_SUBTITLE_FORCE_CPU", "1")
+    monkeypatch.setenv("FUNASR_SUBTITLE_BACKEND", "full")
+    monkeypatch.setenv("MODELSCOPE_CACHE", str(tmp_path))
+
+    # 1) 预置 SenseVoice（平铺）+ VAD（新快照布局）-> 全部就位，必须开 LOCAL_ONLY 并传本地目录
+    sv_flat = tmp_path / SENSEVOICE.full_repo
+    _touch(sv_flat / "model.pt")
+    _touch(sv_flat / "config.yaml")
+    vad_snap = _snapshot_dir(tmp_path, FULL_VAD_REPO)
+    _touch(vad_snap / "model.pt")
+    _touch(vad_snap / "config.yaml")
+
+    captured = []
+
+    def fake_auto(**kw):
+        captured.append((kw, os.environ.get("FUNASR_MODELSCOPE_LOCAL_ONLY")))
+        return object()
+
+    monkeypatch.setitem(sys.modules, "funasr", SimpleNamespace(AutoModel=fake_auto))
+    eng = FunasrFullEngine(EngineOptions(SENSEVOICE.id, str(tmp_path)))
+    eng.load()
+    assert captured[-1][0]["model"] == str(sv_flat)
+    assert captured[-1][0]["vad_model"] == str(vad_snap)
+    assert captured[-1][1] == "1"
+    assert "FUNASR_MODELSCOPE_LOCAL_ONLY" not in os.environ  # 退出后恢复环境
+
+    # 2) 开启说话人分离但 cam++ 尚未缓存 -> 不强制 LOCAL_ONLY，让上游按需下载 cam++
+    pf_flat = tmp_path / PARAFORMER_ZH.full_repo
+    _touch(pf_flat / "model.pt")
+    _touch(pf_flat / "config.yaml")
+    punc_flat = tmp_path / FULL_PUNC_REPO
+    _touch(punc_flat / "model.pt")
+    _touch(punc_flat / "config.yaml")
+
+    eng_diar = FunasrFullEngine(EngineOptions(PARAFORMER_ZH.id, str(tmp_path), diarization=True))
+    eng_diar.load()
+    assert captured[-1][0]["model"] == str(pf_flat)
+    assert captured[-1][0]["punc_model"] == str(punc_flat)
+    assert captured[-1][0]["spk_model"] == "cam++"
+    assert captured[-1][1] is None
+
+    # 3) cam++ 缓存齐后 -> 传 cam++ 本地目录并重新启用 LOCAL_ONLY
+    spk_dir = tmp_path / FULL_SPK_REPO
+    _touch(spk_dir / "campplus_cn_common.bin")
+    _touch(spk_dir / "config.yaml")
+    eng_diar2 = FunasrFullEngine(EngineOptions(PARAFORMER_ZH.id, str(tmp_path), diarization=True))
+    eng_diar2.load()
+    assert captured[-1][0]["spk_model"] == str(spk_dir)
+    assert captured[-1][1] == "1"
+
+    # 4) 实时流式模型同理：已缓存时直传本地目录并开启 LOCAL_ONLY
+    live_dir = tmp_path / STREAMING_PARAFORMER.full_repo
+    _touch(live_dir / "model.pt")
+    _touch(live_dir / "config.yaml")
+    live = LiveEngine()
+    live.load()
+    assert captured[-1][0]["model"] == str(live_dir)
+    assert captured[-1][1] == "1"

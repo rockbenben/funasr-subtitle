@@ -19,7 +19,7 @@ funasr 在**拿不到模型目录时不会抛错**——`download_model()` 把�
 from __future__ import annotations
 
 from app.models import REGISTRY
-from app.models.registry import ASR_MODELS
+from app.models.registry import ASR_MODELS, FULL_SPK_REPO
 
 HOTWORD_ID = "iic/speech_paraformer-large-contextual_asr_nat-zh-cn-16k-common-vocab8404-onnx"
 SEACO_PT = "iic/speech_seaco_paraformer_large_asr_nat-zh-cn-16k-common-vocab8404-pytorch"
@@ -59,3 +59,4 @@ def test_full_repos_are_downloadable_and_match_aliases():
             f"{spec.id} 的 full_model 别名 {spec.full_model!r} 解析到 "
             f"{name_maps_ms.get(spec.full_model)!r}，但下载用的是 {spec.full_repo!r}"
         )
+    assert name_maps_ms.get("cam++") == FULL_SPK_REPO

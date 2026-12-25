@@ -19,11 +19,14 @@ from __future__ import annotations
 
 import os
 import re
+from pathlib import Path
 
 import numpy as np
 
 from ..config import MIN_PAUSE_MS, model_cache_dir
 from ..models import ModelManager, get_model
+from ..models.manager import funasr_local_only
+from ..models.registry import FULL_PUNC_REPO, FULL_SPK_REPO, FULL_SPK_REQUIRED, FULL_VAD_REPO
 from ..schemas import JobOptions, Segment, Word
 from ..subtitle import (
     enforce_monotonic,
@@ -65,8 +68,10 @@ def _merge_to_terminal(raw: list[list]) -> list[list]:
                 cur[2] += tx
             if cur[4] and times:
                 cur[4] = cur[4] + list(times)
-            elif times:
-                cur[4] = list(times)
+            else:
+                # 一侧有逐词时间、另一侧无（如 FunASR 1.4.30 #4083 partial_timing 的未对齐 VAD 段）时
+                # 丢弃残缺 times，避免把后段逐词时间错位套到合并句上。
+                cur[4] = None
         if cur[2].rstrip()[-1:] in _TERMINALS:
             out.append(cur)
             cur = None
@@ -109,10 +114,12 @@ def _tail_after(text: str, covered: int) -> str:
 class FunasrFullEngine:
     SAMPLE_RATE = 16_000
 
-    def __init__(self, opts: EngineOptions, manager=None) -> None:  # manager 仅为签名兼容
+    def __init__(self, opts: EngineOptions, manager=None) -> None:
         self.opts = opts
+        self.manager = manager
         spec = get_model(opts.model_id)
         self._full_model = spec.full_model or "iic/SenseVoiceSmall"
+        self._full_repo = spec.full_repo or "iic/SenseVoiceSmall"
         self._builtin_punc = spec.builtin_punc
         self._model = None
         self._loaded = False
@@ -124,8 +131,16 @@ class FunasrFullEngine:
             return
         # 必须与 ModelManager 的下载目录一致：两者都对着 model_cache_dir()（用户设了
         # MODELSCOPE_CACHE 就跟随它），否则界面「下载模型」和 funasr 会各用一套缓存。
-        os.environ["MODELSCOPE_CACHE"] = self.opts.models_root or str(model_cache_dir())
+        root = self.opts.models_root or str(model_cache_dir())
+        os.environ["MODELSCOPE_CACHE"] = root
         from funasr import AutoModel
+
+        # 已缓存的组件直接传本地目录，全部就位时打开 FUNASR_MODELSCOPE_LOCAL_ONLY=1
+        # （FunASR 1.4.30 #4097），避免断网时访问 ModelScope 报 model not registered。
+        mgr = self.manager or ModelManager(Path(root))
+        model_dir = mgr.full_local_dir(self._full_repo)
+        vad_dir = mgr.full_local_dir(FULL_VAD_REPO)
+        all_cached = model_dir is not None and vad_dir is not None
 
         # full 是「GPU 构建」：设备由 torch_device.torch_device() 决定（真跑一次 CUDA 内核
         # 并同步，驱动可见但内核不兼容时本进程禁用 CUDA；前端已隐藏 GPU 开关，不依赖 use_gpu）。
@@ -133,8 +148,8 @@ class FunasrFullEngine:
         use_cuda = torch_device() == "cuda:0"
         self.gpu_active = use_cuda
         kwargs = dict(
-            model=self._full_model,
-            vad_model="fsmn-vad",
+            model=str(model_dir) if model_dir else self._full_model,
+            vad_model=str(vad_dir) if vad_dir else "fsmn-vad",
             device="cuda:0" if use_cuda else "cpu",
             disable_update=True,
             disable_pbar=True,
@@ -143,14 +158,18 @@ class FunasrFullEngine:
         # 说话人分离：仅 Paraformer 系（非 builtin_punc，能出 sentence_info）+ 勾选时启用
         self._diar = bool(self.opts.diarization) and not self._builtin_punc
         if not self._builtin_punc:
-            kwargs["punc_model"] = "ct-punc"  # SenseVoice 自带标点则不加
+            punc_dir = mgr.full_local_dir(FULL_PUNC_REPO)
+            all_cached = all_cached and punc_dir is not None
+            kwargs["punc_model"] = str(punc_dir) if punc_dir else "ct-punc"  # SenseVoice 自带标点则不加
             if self._diar:
-                # cam++ 说话人分离：不在下载面板的预置清单里，由 funasr 在这里按需拉取
-                # （体积不大，且只有勾了这个开关才用得上）。
-                kwargs["spk_model"] = "cam++"
+                # cam++ 说话人分离：不在下载面板的预置清单里，未缓存时由 funasr 按需拉取，
+                # 已缓存则复用本地目录。
+                spk_dir = mgr.full_local_dir(FULL_SPK_REPO, FULL_SPK_REQUIRED)
+                all_cached = all_cached and spk_dir is not None
+                kwargs["spk_model"] = str(spk_dir) if spk_dir else "cam++"
         # 与「下载模型」共用按 model_id 的锁：面板还在下 pt 模型时，这里等它下完再加载，
         # 避免两个 snapshot_download 并发写同一个平铺目录。
-        with ModelManager.download_lock(self.opts.model_id):
+        with ModelManager.download_lock(self.opts.model_id), funasr_local_only(all_cached):
             try:
                 self._model = AutoModel(**kwargs)
             except RuntimeError as exc:
@@ -196,6 +215,9 @@ class FunasrFullEngine:
         # 所以 sentence_info 会变空——我们改用自己的逐字路径拼句，见 _per_token_pieces。
         if self._builtin_punc:
             gen["output_timestamp"] = True
+            # FunASR 1.4.30 (#4098)：合并同一韩语词内的连续谚文子词与时间区间；
+            # 仅作用于连续韩文片段，中/英/日/粤语、数字与标点行为不变。
+            gen["merge_korean_subwords"] = True
         # 停顿断句（issue #5）：上游 VAD 的静音阈值。传显式值会关掉上游的动态静音调度，
         # 改成固定阈值——静默超过这个长度就断成新的语音段（上游参数，不动模型逻辑）。
         if options.pause_ms > 0:
@@ -315,16 +337,24 @@ class FunasrFullEngine:
         """
         if not times:
             return None
-        chars = [c for c in text if not c.isspace() and c not in _PUNCT_CHARS]
-        if len(chars) == len(times):
-            units = chars
-        elif " " in text:
-            # 英文：按空格切词
-            units = [w for w in text.split(" ") if w]
-            if len(units) != len(times):
-                return None
+        # 含空格文本（英文/韩文等按词分词）先尝试按空格匹配，避免含标点的韩文词级时间戳
+        # 误撞上逐字计数。
+        if " " in text:
+            space_words = [w for w in text.split(" ") if w]
+            if len(space_words) == len(times):
+                units = space_words
+            else:
+                chars = [c for c in text if not c.isspace() and c not in _PUNCT_CHARS]
+                if len(chars) == len(times):
+                    units = chars
+                else:
+                    return None
         else:
-            return None  # 中文但字数对不上 -> 不猜
+            chars = [c for c in text if not c.isspace() and c not in _PUNCT_CHARS]
+            if len(chars) == len(times):
+                units = chars
+            else:
+                return None  # 字数对不上 -> 不猜
         try:
             return [Word(text=u, start_ms=int(t[0]), end_ms=int(t[1]))
                     for u, t in zip(units, times, strict=True)]
