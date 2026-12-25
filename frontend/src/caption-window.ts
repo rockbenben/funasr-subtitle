@@ -1,8 +1,8 @@
-interface CaptionHost extends Window {
+type CaptionHost = Pick<Window, "open"> & {
   documentPictureInPicture?: {
     requestWindow: (options: { width: number; height: number }) => Promise<Window>;
   };
-}
+};
 
 export interface CaptionWindow {
   window: Window;

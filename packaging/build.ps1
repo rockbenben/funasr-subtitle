@@ -69,7 +69,7 @@ Write-Host "==> [3/7] Ensure deps + bake backend marker" -ForegroundColor Cyan
 & $Py -m pip install --quiet pyinstaller
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller installation failed" }
 # tray deps (system-tray icon); optional extra in pyproject, but the build must bundle them
-& $Py -m pip install --quiet "pystray>=0.19" "pillow>=10"
+& $Py -m pip install --quiet "pystray>=0.19" "pillow>=13"
 if ($LASTEXITCODE -ne 0) { throw "Tray dependency installation failed" }
 # bake app/_build.py so the frozen exe defaults to the right backend
 Set-Content -Path (Join-Path $Backend "app\_build.py") -Encoding UTF8 -Value @"
