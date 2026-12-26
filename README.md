@@ -166,7 +166,7 @@ npm run test:live      # AudioWorklet 分块 / 字幕小窗合同测试（node -
 #   ⚠️ build.ps1 不会替你装依赖，它直接用现成的 backend\.venv 冻结。
 #      ONNX 推理栈已拆到 [onnx] extra，所以这个 venv 必须是用
 #      `pip install -e "backend[onnx]"` 装出来的（漏装会导致包体缺 funasr-onnx）。
-#      FFmpeg 会在打包时自动下载锁定版本（gyan.dev Essentials 9.0.2）并校验 SHA-256。
+#      FFmpeg 会在打包时自动下载锁定版本（gyan.dev Essentials 9.1）并校验 SHA-256。
 powershell -ExecutionPolicy Bypass -File packaging\build.ps1
 
 # 完整变体：完整 funasr + torch/CUDA 真显卡加速，多 GB → funasr-subtitle-v<版本>-cuda-win-x64.zip
@@ -219,7 +219,7 @@ CI 在 Windows 隔离环境中调用同一个 `packaging/build.ps1`，检查依�
 | --- | --- |
 | [FunASR](https://github.com/modelscope/FunASR) / funasr-onnx | MIT（© 2025 FunASR） |
 | 预训练模型（SenseVoice / Paraformer / FSMN-VAD / CT-Punc） | 各自 **Model License**，见对应 [ModelScope](https://modelscope.cn) 模型页 |
-| 捆绑的 `ffmpeg.exe` / `ffprobe.exe` | **GPLv3**（gyan.dev FFmpeg 9.0.2 Essentials，随包附带 `ffmpeg/COPYING.GPLv3.txt` 与 `ffmpeg/README-LICENSE.txt`，独立子进程调用属单纯聚合） |
+| 捆绑的 `ffmpeg.exe` / `ffprobe.exe` | **GPLv3**（gyan.dev FFmpeg 9.1 Essentials，随包附带 `ffmpeg/COPYING.GPLv3.txt` 与 `ffmpeg/README-LICENSE.txt`，独立子进程调用属单纯聚合） |
 
 ## 关于 365 开源计划
 

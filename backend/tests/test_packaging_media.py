@@ -49,7 +49,7 @@ def test_invalid_media_stops_packaging(bundled_tools):
     assert result.returncode != 0
 
 
-def _make_fake_ffmpeg_zip(path: Path, version: str = "9.0.2") -> str:
+def _make_fake_ffmpeg_zip(path: Path, version: str = "9.1") -> str:
     import hashlib
     import zipfile
 
@@ -61,7 +61,7 @@ def _make_fake_ffmpeg_zip(path: Path, version: str = "9.0.2") -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def _install_ffmpeg(dest: Path, cache: Path, sha256: str, source_zip: Path, version: str = "9.0.2"):
+def _install_ffmpeg(dest: Path, cache: Path, sha256: str, source_zip: Path, version: str = "9.1"):
     return subprocess.run(
         [SHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
          str(ROOT / "packaging/install-ffmpeg.ps1"),
@@ -97,7 +97,7 @@ def test_install_ffmpeg_rejects_bad_hash_and_recovers_corrupt_cache(tmp_path):
 
     # 缓存文件损坏时，应自动重下并校验通过
     cache.mkdir(parents=True, exist_ok=True)
-    (cache / "ffmpeg-9.0.2-essentials_build.zip").write_bytes(b"corrupt")
+    (cache / "ffmpeg-9.1-essentials_build.zip").write_bytes(b"corrupt")
     good = _install_ffmpeg(tmp_path / "good_out", cache, sha, src)
     assert good.returncode == 0, good.stderr
     assert (tmp_path / "good_out" / "ffmpeg.exe").read_bytes() == b"fake-ffmpeg"

@@ -7,9 +7,9 @@
 param(
     [Parameter(Mandatory=$true)][string]$Destination,
     [Parameter(Mandatory=$true)][string]$CacheDir,
-    [string]$Version = "9.0.2",
-    # https://github.com/GyanD/codexffmpeg/releases/tag/9.0.2 (Essentials ZIP SHA-256)
-    [string]$Sha256 = "60f467265b1e312373dbcd92200c2618a74850f98d3d078e94296bb3fa2047ba",
+    [string]$Version = "9.1",
+    # https://github.com/GyanD/codexffmpeg/releases/tag/9.1 (Essentials ZIP SHA-256)
+    [string]$Sha256 = "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd",
     [string]$SourceUrl = "",
     [string]$LicenseNotice = ""
 )
