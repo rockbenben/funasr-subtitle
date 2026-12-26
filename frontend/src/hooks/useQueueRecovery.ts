@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import { useCallback, useEffect, useRef } from "react";
 import { getJob } from "../api";
 import { loadStoredJobIds, saveStoredJobIds, type QueueItem } from "../batch";
@@ -85,7 +86,7 @@ export function useQueueRecovery(
                             ...it,
                             status: "error",
                             stage: null,
-                            errorMessage: current.error?.message || "转写未完成",
+                            errorMessage: current.error?.message || t("转写未完成"),
                             errorDetail: current.error?.detail,
                           }
                         : it,
@@ -120,7 +121,7 @@ export function useQueueRecovery(
                         ...it,
                         status: "error",
                         stage: null,
-                        errorMessage: "连不上后台服务，转写中断。",
+                        errorMessage: t("连不上后台服务，转写中断。"),
                       }
                     : it,
                 ),
@@ -170,7 +171,7 @@ export function useQueueRecovery(
             kind: "done",
             job: { ...saved, status: "done" },
             restored: true,
-            notice: saved.error?.message ?? "上次实时转写已结束，已有字幕可导出。",
+            notice: saved.error?.message ?? t("上次实时转写已结束，已有字幕可导出。"),
             noticeDetail: saved.error?.detail,
           });
         } else {
@@ -207,7 +208,7 @@ export function useQueueRecovery(
             job: saved,
             stage: null,
             percent: saved.percent,
-            errorMessage: saved.error?.message || "转写未完成",
+            errorMessage: saved.error?.message || t("转写未完成"),
             errorDetail: saved.error?.detail,
             restored: true,
           });

@@ -1,3 +1,4 @@
+import { t, localize } from "../i18n.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { App as AntApp } from "antd";
 import {
@@ -65,7 +66,7 @@ export function useTranscription(mode: Mode, modelState: ModelState) {
         active: true,
         modelName: shortModelName(targetModel),
         percent: 0,
-        detail: `约 ${formatSize(targetModel.size_mb)}`,
+        detail: t("约 {0}", formatSize(targetModel.size_mb)),
       });
 
       const failWaiting = (errMsg: string, detail?: string) => {
@@ -85,7 +86,7 @@ export function useTranscription(mode: Mode, modelState: ModelState) {
       } catch (e) {
         if (runIdRef.current !== myRun) return;
         failWaiting(
-          e instanceof SubtitleApiError ? e.message : "下载请求发送失败。",
+          e instanceof SubtitleApiError ? localize(e.message) : t("下载请求发送失败。"),
           e instanceof SubtitleApiError ? e.detail : undefined,
         );
         return;
@@ -119,18 +120,18 @@ export function useTranscription(mode: Mode, modelState: ModelState) {
             settled = true;
             wsRef.current?.close();
             wsRef.current = null;
-            failWaiting("模型下载失败，首次使用需要联网，请检查网络后重试。", ev.detail);
+            failWaiting(t("模型下载失败，首次使用需要联网，请检查网络后重试。"), ev.detail);
           }
         },
         onError: () => {
           if (runIdRef.current !== myRun || settled) return;
           settled = true;
-          failWaiting("连不上后台，模型下载中断。");
+          failWaiting(t("连不上后台，模型下载中断。"));
         },
         onClose: () => {
           if (runIdRef.current !== myRun || settled) return;
           settled = true;
-          failWaiting("下载连接断开，请点击重试。");
+          failWaiting(t("下载连接断开，请点击重试。"));
         },
       });
     },
@@ -254,7 +255,7 @@ export function useTranscription(mode: Mode, modelState: ModelState) {
           updateItem(item.uid, {
             status: "error",
             stage: null,
-            errorMessage: latest.error?.message || "转写未完成",
+            errorMessage: latest.error?.message || t("转写未完成"),
             errorDetail: latest.error?.detail,
           });
         };
@@ -286,7 +287,7 @@ export function useTranscription(mode: Mode, modelState: ModelState) {
                 updateItem(item.uid, {
                   status: "error",
                   stage: null,
-                  errorMessage: "连不上后台服务，转写中断。",
+                  errorMessage: t("连不上后台服务，转写中断。"),
                 });
               }
             })();
@@ -343,7 +344,7 @@ export function useTranscription(mode: Mode, modelState: ModelState) {
                 updateItem(item.uid, {
                   status: "error",
                   stage: null,
-                  errorMessage: ev.message || "转写未完成",
+                  errorMessage: ev.message || t("转写未完成"),
                   errorDetail: ev.detail,
                 });
               }
@@ -367,7 +368,7 @@ export function useTranscription(mode: Mode, modelState: ModelState) {
         updateItem(item.uid, {
           status: "error",
           stage: null,
-          errorMessage: e instanceof SubtitleApiError ? e.message : "任务发送失败，请重试。",
+          errorMessage: e instanceof SubtitleApiError ? localize(e.message) : t("任务发送失败，请重试。"),
           errorDetail: e instanceof SubtitleApiError ? e.detail : undefined,
         });
       }
@@ -434,7 +435,7 @@ export function useTranscription(mode: Mode, modelState: ModelState) {
       } else {
         updateItem(uid, { status: "cancelled", stage: null });
       }
-      message.info("已取消");
+      message.info(t("已取消"));
 
       if (target.jobId) {
         try {
@@ -466,14 +467,14 @@ export function useTranscription(mode: Mode, modelState: ModelState) {
 
     if (queueRef.current.length <= 1) {
       setQueue([]);
-      message.info("已取消");
+      message.info(t("已取消"));
     } else {
       setQueue((prev) =>
         prev.map((it) =>
           isItemPending(it) ? { ...it, status: "cancelled", stage: null } : it,
         ),
       );
-      message.info("已停止剩余任务");
+      message.info(t("已停止剩余任务"));
     }
 
     await Promise.allSettled(activeJobIds.map((jid) => cancelJob(jid)));

@@ -1,8 +1,10 @@
+import { t, locales, type Locale, localize } from "./i18n.ts";
 import { useCallback, useEffect, useState } from "react";
 import {
   Alert,
   App as AntApp,
   Button,
+  Dropdown,
   Flex,
   Popconfirm,
   Progress,
@@ -13,6 +15,7 @@ import {
   AudioOutlined,
   CloudDownloadOutlined,
   DesktopOutlined,
+  GlobalOutlined,
   PoweroffOutlined,
   ReloadOutlined,
   SlidersOutlined,
@@ -40,7 +43,7 @@ const ACCEPT_MEDIA = [
   ".mts", ".vob", ".mpg", ".mpeg", ".3gp", ".3g2", ".ogv", ".rmvb", ".asf", ".f4v",
 ].join(",");
 
-export default function App() {
+export default function App({ locale, onLocaleChange }: { locale: Locale; onLocaleChange: (value: Locale) => void }) {
   const { message } = AntApp.useApp();
   const [mode, setMode] = useState<Mode>("file");
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -84,7 +87,7 @@ export default function App() {
     closeFileTracking();
     try {
       await shutdown();
-      message.info("服务已停止，可以关闭此页面");
+      message.info(t("服务已停止，可以关闭此页面"));
     } catch {
       // 进程可能在响应前退出。
     }
@@ -123,26 +126,26 @@ export default function App() {
       if (liveState.kind === "live_active") {
         document.title =
           liveState.liveStatus === "recording"
-            ? `正在收音 · ${base}`
-            : `实时字幕 · ${base}`;
+            ? t("正在收音 · {0}", base)
+            : t("实时字幕 · {0}", base);
       } else if (liveState.kind === "done") {
-        document.title = `实时字幕结果 · ${base}`;
+        document.title = t("实时字幕结果 · {0}", base);
       } else {
-        document.title = `实时字幕 · ${base}`;
+        document.title = t("实时字幕 · {0}", base);
       }
       return;
     }
     if (queue.length >= 2) {
       const doneCount = queue.filter((it) => it.status === "done").length;
-      document.title = `批量转写 (${doneCount}/${queue.length}) · ${base}`;
+      document.title = t("批量转写 ({0}/{1}) · {2}", doneCount, queue.length, base);
       return;
     }
     if (singleItem) {
       document.title = `${singleItem.filename} · ${base}`;
       return;
     }
-    document.title = `${base} · 本地转写，离线出字幕`;
-  }, [liveState, mode, queue, singleItem]);
+    document.title = t("{0} · 本地转写，离线出字幕", base);
+  }, [locale, liveState, mode, queue, singleItem]);
 
   return (
     <div className="app-shell">
@@ -163,11 +166,11 @@ export default function App() {
 
       {windowDragging && (
         <div className="window-drag-veil">
-          <div>{isAppendDrag ? "松开文件，加入转写队列" : "松开文件，立即生成字幕"}</div>
+          <div>{isAppendDrag ? t("松开文件，加入转写队列") : t("松开文件，立即生成字幕")}</div>
           <span>
             {isAppendDrag
-              ? "可一次拖入多个音视频，按顺序自动转写"
-              : "支持一次拖入多个 MP4 · MKV · MOV · MP3 · WAV 等常见音视频"}
+              ? t("可一次拖入多个音视频，按顺序自动转写")
+              : t("支持一次拖入多个 MP4 · MKV · MOV · MP3 · WAV 等常见音视频")}
           </span>
         </div>
       )}
@@ -185,23 +188,36 @@ export default function App() {
 
         <div className="mode-switch">
           <Segmented
-            aria-label="工作模式"
+            aria-label={t("工作模式")}
             disabled={isBusy}
             value={mode}
             onChange={(v) => switchMode(v as Mode)}
             options={[
-              { label: "转写文件", value: "file" },
-              { label: "实时字幕", value: "live" },
+              { label: t("转写文件"), value: "file" },
+              { label: t("实时字幕"), value: "live" },
             ]}
           />
         </div>
 
         <div className="rail-actions">
-          <Tooltip title="转写参数">
+          <Dropdown
+            trigger={["click"]}
+            menu={{
+              selectable: true,
+              selectedKeys: [locale],
+              items: Object.entries(locales).map(([key, label]) => ({ key, label })),
+              onClick: ({ key }) => onLocaleChange(key as Locale),
+            }}
+          >
+            <button type="button" className="rail-icon-btn" aria-label={t("界面语言")} title={t("界面语言")}>
+              <GlobalOutlined />
+            </button>
+          </Dropdown>
+          <Tooltip title={t("转写参数")}>
             <button
               type="button"
               className="rail-icon-btn"
-              aria-label="转写参数"
+              aria-label={t("转写参数")}
               onClick={() => setDrawerOpen(true)}
             >
               <SlidersOutlined />
@@ -210,22 +226,22 @@ export default function App() {
           </Tooltip>
 
           <Popconfirm
-            title="停止本地服务？"
+            title={t("停止本地服务？")}
             description={
               hasDoneResult
-                ? "停止后会清除当前页面字幕，请先导出。"
-                : "正在运行的任务会被中断，之后可关闭页面。"
+                ? t("停止后会清除当前页面字幕，请先导出。")
+                : t("正在运行的任务会被中断，之后可关闭页面。")
             }
-            okText="停止服务"
-            cancelText="取消"
+            okText={t("停止服务")}
+            cancelText={t("取消")}
             okButtonProps={{ danger: true, variant: "outlined" }}
             onConfirm={onShutdown}
           >
-            <Tooltip title="停止本地服务">
+            <Tooltip title={t("停止本地服务")}>
               <button
                 type="button"
                 className="rail-icon-btn is-danger"
-                aria-label="停止本地服务"
+                aria-label={t("停止本地服务")}
               >
                 <PoweroffOutlined />
               </button>
@@ -243,14 +259,14 @@ export default function App() {
                 <Alert
                   type="error"
                   showIcon
-                  title={modelsError}
+                  title={localize(modelsError)}
                   action={
                     <Button
                       size="small"
                       icon={<ReloadOutlined />}
                       onClick={() => void loadModels()}
                     >
-                      重试
+                      {t("重试")}
                     </Button>
                   }
                 />
@@ -318,13 +334,13 @@ export default function App() {
                       aria-describedby="drop-canvas-desc"
                       onClick={() => openFilePicker("replace")}
                     >
-                      拖入音视频，立即生成字幕
+                      {t("拖入音视频，立即生成字幕")}
                     </button>
                   </h1>
                   <p className="drop-subtitle" id="drop-canvas-desc">
-                    支持单个或多个本地文件排队转写，纯离线不上传
+                    {t("支持单个或多个本地文件排队转写，纯离线不上传")}
                   </p>
-                  <ul className="drop-format-chips" role="list" aria-label="支持常见音视频格式">
+                  <ul className="drop-format-chips" role="list" aria-label={t("支持常见音视频格式")}>
                     <li className="format-chip">MP4</li>
                     <li className="format-chip">MKV</li>
                     <li className="format-chip">MOV</li>
@@ -340,12 +356,12 @@ export default function App() {
                 onClick={() => setDrawerOpen(true)}
               >
                 <span>{paramSummary}</span>
-                <span className="param-pill-action">调整参数 ▾</span>
+                <span className="param-pill-action">{t("调整参数 ▾")}</span>
               </button>
 
               {activeFileModel && !activeFileModel.downloaded && (
                 <p className="first-run-hint">
-                  首次使用将自动联网下载模型（约 {formatSize(activeFileModel.size_mb)}），之后完全离线
+                  {t("首次使用将自动联网下载模型（约 {0}），之后完全离线", formatSize(activeFileModel.size_mb))}
                 </p>
               )}
             </div>
@@ -357,10 +373,10 @@ export default function App() {
             stopping={liveState.liveStatus === "stopping"}
             status={
               liveState.liveStatus === "starting"
-                ? "正在准备收音与加载模型…"
+                ? t("正在准备收音与加载模型…")
                 : liveState.liveStatus === "stopping"
-                  ? "正在补完尾字…"
-                  : `正在收音 · ${liveState.source === "microphone" ? "麦克风" : "电脑声音"}`
+                  ? t("正在补完尾字…")
+                  : t("正在收音 · {0}", liveState.source === "microphone" ? t("麦克风") : t("电脑声音"))
             }
             onStop={stopLive}
           />
@@ -380,22 +396,22 @@ export default function App() {
           <div className="stage-centered">
             <section className="focus-panel" role="alert">
               {liveState.filename && (
-                <div className="focus-filename mono">{liveState.filename}</div>
+                <div className="focus-filename mono">{localize(liveState.filename)}</div>
               )}
               <div className="focus-heading">
-                <h1>转写未能完成</h1>
+                <h1>{t("转写未能完成")}</h1>
               </div>
               <span style={{ color: STUDIO.textDim, fontSize: "0.875rem", lineHeight: 1.6 }}>
-                {liveState.message}
+                {localize(liveState.message)}
               </span>
               {liveState.detail && (
                 <details className="error-details">
-                  <summary>查看详情</summary>
+                  <summary>{t("查看详情")}</summary>
                   <pre className="mono" tabIndex={0}>{liveState.detail}</pre>
                 </details>
               )}
               <Flex gap={10} wrap>
-                <Button onClick={resetLiveToReady}>返回实时字幕</Button>
+                <Button onClick={resetLiveToReady}>{t("返回实时字幕")}</Button>
               </Flex>
             </section>
           </div>
@@ -405,11 +421,11 @@ export default function App() {
             {liveModel && !liveModel.downloaded ? (
               <section className="focus-panel">
                 <div className="focus-heading">
-                  <h1>先下载中文实时模型</h1>
-                  <span className="drawer-hint mono">约 {formatSize(liveModel.size_mb)}</span>
+                  <h1>{t("先下载中文实时模型")}</h1>
+                  <span className="drawer-hint mono">{t("约 {0}", formatSize(liveModel.size_mb))}</span>
                 </div>
                 <span className="drawer-hint">
-                  实时字幕使用独立的流式中文模型，首次下载后即可离线实时转写。
+                  {t("实时字幕使用独立的流式中文模型，首次下载后即可离线实时转写。")}
                 </span>
                 {liveDl.active && (
                   <div>
@@ -425,11 +441,11 @@ export default function App() {
                   <Alert
                     type="error"
                     showIcon
-                    title={liveDl.error}
+                    title={localize(liveDl.error)}
                     description={
                       liveDl.errorDetail ? (
                         <details className="error-details">
-                          <summary>查看详情</summary>
+                          <summary>{t("查看详情")}</summary>
                           <pre className="mono" tabIndex={0}>{liveDl.errorDetail}</pre>
                         </details>
                       ) : undefined
@@ -444,13 +460,13 @@ export default function App() {
                     loading={liveDl.active}
                     onClick={() => void startLiveModelDownload()}
                   >
-                    {liveDl.active ? "正在下载…" : "下载实时模型"}
+                    {liveDl.active ? t("正在下载…") : t("下载实时模型")}
                   </Button>
                 </div>
               </section>
             ) : (
               <>
-                <h1 className="visually-hidden">实时字幕</h1>
+                <h1 className="visually-hidden">{t("实时字幕")}</h1>
                 <div className="live-launch-grid">
                   <button
                     type="button"
@@ -461,9 +477,9 @@ export default function App() {
                     <span className="live-launch-icon" aria-hidden="true">
                       <AudioOutlined />
                     </span>
-                    <span className="live-launch-title">麦克风收音</span>
+                    <span className="live-launch-title">{t("麦克风收音")}</span>
                     <span className="live-launch-desc">
-                      收录线下课堂、口述或现场声音，边说边出字
+                      {t("收录线下课堂、口述或现场声音，边说边出字")}
                     </span>
                   </button>
 
@@ -476,14 +492,14 @@ export default function App() {
                     <span className="live-launch-icon" aria-hidden="true">
                       <DesktopOutlined />
                     </span>
-                    <span className="live-launch-title">电脑声音收音</span>
+                    <span className="live-launch-title">{t("电脑声音收音")}</span>
                     <span className="live-launch-desc">
-                      共享网课标签页或屏幕音频，推荐 Chrome 或 Edge
+                      {t("共享网课标签页或屏幕音频，推荐 Chrome 或 Edge")}
                     </span>
                   </button>
                 </div>
                 <span className="drawer-hint">
-                  中文实时识别 · 仅本机处理 · 录音不保存 · 停止后可直接导出
+                  {t("中文实时识别 · 仅本机处理 · 录音不保存 · 停止后可直接导出")}
                 </span>
               </>
             )}

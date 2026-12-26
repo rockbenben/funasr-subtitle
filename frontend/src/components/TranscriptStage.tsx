@@ -1,3 +1,4 @@
+import { t, localize } from "../i18n.ts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, App as AntApp, Button, Dropdown, Tooltip, type MenuProps } from "antd";
 import {
@@ -139,7 +140,7 @@ export default function TranscriptStage({
         onJobUpdated(updated);
       } catch (e) {
         message.error(
-          e instanceof SubtitleApiError ? e.message : "保存修改失败，请重试。",
+          e instanceof SubtitleApiError ? localize(e.message) : t("保存修改失败，请重试。"),
         );
       } finally {
         savingRef.current = false;
@@ -180,10 +181,10 @@ export default function TranscriptStage({
         speaker_renames: { [from]: nextName },
       });
       onJobUpdated(updated);
-      message.success(`已将 ${from} 替换为 ${nextName}`);
+      message.success(t("已将 {0} 替换为 {1}", from, nextName));
     } catch (e) {
       message.error(
-        e instanceof SubtitleApiError ? e.message : "重命名说话人失败，请重试。",
+        e instanceof SubtitleApiError ? localize(e.message) : t("重命名说话人失败，请重试。"),
       );
     } finally {
       savingRef.current = false;
@@ -203,7 +204,7 @@ export default function TranscriptStage({
       stopAudio();
       audio.currentTime = seg.start_ms / 1000;
       void audio.play().catch(() => {
-        message.error("这段音频无法播放，请换个文件试试");
+        message.error(t("这段音频无法播放，请换个文件试试"));
       });
       setPlayingIdx(idx);
       stopTimer.current = window.setTimeout(
@@ -230,10 +231,10 @@ export default function TranscriptStage({
       try {
         const { blob, filename } = await exportJobFile(job.id, fmt, job.filename);
         triggerBlobDownload(blob, filename);
-        message.info(`已开始下载 .${fmt}`);
+        message.info(t("已开始下载 .{0}", fmt));
       } catch (e) {
         message.error(
-          e instanceof SubtitleApiError ? e.message : "导出失败，请重试。",
+          e instanceof SubtitleApiError ? localize(e.message) : t("导出失败，请重试。"),
         );
       } finally {
         setExporting(false);
@@ -254,25 +255,26 @@ export default function TranscriptStage({
       await navigator.clipboard.writeText(fullText);
       clearCopyTimer();
       setCopied(true);
-      announceCopy(`已复制 ${job.segments.length} 句`);
+      announceCopy(t("已复制 {0} 句", job.segments.length));
       copyTimer.current = window.setTimeout(() => {
         copyTimer.current = null;
         setCopied(false);
         setCopyAnnouncement("");
       }, 2000);
-      message.success(`已复制 ${job.segments.length} 句`);
+      message.success(t("已复制 {0} 句", job.segments.length));
     } catch {
-      announceCopy("复制失败，请重试");
-      message.error("复制失败，请重试");
+      announceCopy(t("复制失败，请重试"));
+      message.error(t("复制失败，请重试"));
     }
   }, [announceCopy, clearCopyTimer, fullText, job.segments.length, message]);
 
-  const [fileStem, fileExt] = splitFilename(job.filename);
+  const displayName = isLiveResult ? localize(job.filename) : job.filename;
+  const [fileStem, fileExt] = splitFilename(displayName);
 
   const moreFormats: MenuProps["items"] = [
-    { key: "vtt", label: "导出 .vtt（WebVTT 字幕）" },
-    { key: "txt", label: "导出 .txt（纯文本）" },
-    { key: "json", label: "导出 .json（含时间戳）" },
+    { key: "vtt", label: t("导出 .vtt（WebVTT 字幕）") },
+    { key: "txt", label: t("导出 .txt（纯文本）") },
+    { key: "json", label: t("导出 .json（含时间戳）") },
   ];
 
   const onMenuClick: MenuProps["onClick"] = ({ key }) => {
@@ -284,21 +286,21 @@ export default function TranscriptStage({
   return (
     <section
       className={`transcript-stage${embedded ? " is-embedded" : ""}`}
-      aria-label="字幕结果"
+      aria-label={t("字幕结果")}
     >
       <header className="transcript-toolbar">
         <div className="transcript-meta">
           {embedded ? (
-            <h2 className="transcript-filename filename-truncate" title={job.filename}>
+            <h2 className="transcript-filename filename-truncate" title={displayName}>
               <span>{fileStem}</span>{fileExt}
             </h2>
           ) : (
-            <h1 className="transcript-filename filename-truncate" title={job.filename}>
+            <h1 className="transcript-filename filename-truncate" title={displayName}>
               <span>{fileStem}</span>{fileExt}
             </h1>
           )}
           <span className="transcript-count">
-            {job.segments.length} 句{restored ? " · 已恢复" : ""}
+            {t("{0} 句{1}", job.segments.length, restored ? t(" · 已恢复") : "")}
           </span>
         </div>
 
@@ -313,7 +315,7 @@ export default function TranscriptStage({
               disabled={job.segments.length === 0 || savingEdit}
               onClick={() => void triggerDownload("srt")}
             >
-              导出 .srt
+              {t("导出 .srt")}
             </Button>
             <Dropdown
               menu={{ items: moreFormats, onClick: onMenuClick }}
@@ -324,7 +326,7 @@ export default function TranscriptStage({
                 className="split-export-more"
                 color="primary"
                 variant="solid"
-                aria-label="更多导出格式"
+                aria-label={t("更多导出格式")}
                 icon={<DownOutlined style={{ fontSize: 11 }} />}
               />
             </Dropdown>
@@ -335,7 +337,7 @@ export default function TranscriptStage({
             disabled={job.segments.length === 0}
             onClick={copyAll}
           >
-            {copied ? "已复制" : "复制"}
+            {copied ? t("已复制") : t("复制")}
           </Button>
           <span className="visually-hidden" role="status">
             {copyAnnouncement}
@@ -343,7 +345,7 @@ export default function TranscriptStage({
 
           {!embedded && (
             <Button icon={<PlusOutlined />} onClick={onNewTask}>
-              {isLiveResult ? "重新收音" : "新文件"}
+              {isLiveResult ? t("重新收音") : t("新文件")}
             </Button>
           )}
         </div>
@@ -354,11 +356,11 @@ export default function TranscriptStage({
           <Alert
             type="warning"
             showIcon
-            title={notice}
+            title={localize(notice)}
             description={
               noticeDetail ? (
                 <details className="error-details">
-                  <summary>查看详情</summary>
+                  <summary>{t("查看详情")}</summary>
                   <pre className="mono" tabIndex={0}>{noticeDetail}</pre>
                 </details>
               ) : undefined
@@ -379,12 +381,12 @@ export default function TranscriptStage({
           <div className="transcript-empty">
             <span>
               {isLiveResult
-                ? "本次未识别到人声，请检查声音来源后重试。"
-                : "未检测到人声。可能是静音、纯音乐或文件缺少音轨。"}
+                ? t("本次未识别到人声，请检查声音来源后重试。")
+                : t("未检测到人声。可能是静音、纯音乐或文件缺少音轨。")}
             </span>
             {!embedded && (
               <Button size="small" onClick={onNewTask}>
-                {isLiveResult ? "返回实时字幕" : "换个文件"}
+                {isLiveResult ? t("返回实时字幕") : t("换个文件")}
               </Button>
             )}
           </div>
@@ -412,7 +414,7 @@ export default function TranscriptStage({
                         <input
                           type="text"
                           className="cue-speaker-input"
-                          aria-label={`重命名说话人 ${seg.speaker}`}
+                          aria-label={t("重命名说话人 {0}", seg.speaker)}
                           value={speakerDraft}
                           autoFocus
                           maxLength={32}
@@ -432,11 +434,11 @@ export default function TranscriptStage({
                           }}
                         />
                       ) : (
-                        <Tooltip title="点击全局重命名该说话人">
+                        <Tooltip title={t("点击全局重命名该说话人")}>
                           <button
                             type="button"
                             className="cue-speaker-btn"
-                            aria-label={`重命名说话人 ${seg.speaker}`}
+                            aria-label={t("重命名说话人 {0}", seg.speaker)}
                             onClick={(e) => {
                               e.stopPropagation();
                               startRenameSpeaker(idx, seg.speaker!);
@@ -450,7 +452,7 @@ export default function TranscriptStage({
                       <input
                         type="text"
                         className="cue-edit-input"
-                        aria-label={`编辑第 ${idx + 1} 句字幕`}
+                        aria-label={t("编辑第 {0} 句字幕", idx + 1)}
                         value={editingText}
                         autoFocus
                         onClick={(e) => e.stopPropagation()}
@@ -470,7 +472,7 @@ export default function TranscriptStage({
                     ) : (
                       <span
                         className="cue-text-body"
-                        title="双击修改文字"
+                        title={t("双击修改文字")}
                         onDoubleClick={(e) => {
                           e.stopPropagation();
                           startEditCue(idx, seg.text);
@@ -481,11 +483,11 @@ export default function TranscriptStage({
                     )}
                   </span>
                   <div className="cue-row-actions">
-                    <Tooltip title="编辑文字">
+                    <Tooltip title={t("编辑文字")}>
                       <button
                         type="button"
                         className="cue-action-btn"
-                        aria-label={`编辑第 ${idx + 1} 句`}
+                        aria-label={t("编辑第 {0} 句", idx + 1)}
                         onMouseDown={(e) => {
                           if (isEditing) e.preventDefault();
                         }}
@@ -511,8 +513,8 @@ export default function TranscriptStage({
                         className="cue-play-btn"
                         aria-label={
                           playing
-                            ? `暂停第 ${idx + 1} 句：${seg.text}`
-                            : `试听第 ${idx + 1} 句：${seg.text}`
+                            ? t("暂停第 {0} 句：{1}", idx + 1, seg.text)
+                            : t("试听第 {0} 句：{1}", idx + 1, seg.text)
                         }
                         onClick={(e) => {
                           e.stopPropagation();
@@ -541,17 +543,17 @@ export default function TranscriptStage({
             <>
               <span> · </span>
               <button type="button" className="footer-link-btn" onClick={onOpenSettings}>
-                改参数重转
+                {t("改参数重转")}
               </button>
             </>
           ) : restored ? (
-            <span> · 刷新后原文件未保留，拖入新文件即可转写</span>
+            <span> {t("· 刷新后原文件未保留，拖入新文件即可转写")}</span>
           ) : null}
         </div>
         <div className="ant-typography">
-          <span>需要双语字幕？</span>
+          <span>{t("需要双语字幕？")}</span>
           <a href={TRANSLATOR_URL} target="_blank" rel="noreferrer">
-            打开字幕翻译器 ↗
+            {t("打开字幕翻译器 ↗")}
           </a>
         </div>
       </footer>

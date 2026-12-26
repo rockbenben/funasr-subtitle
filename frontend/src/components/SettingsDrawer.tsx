@@ -1,3 +1,4 @@
+import { t, getLocale, localize } from "../i18n.ts";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   Alert,
@@ -8,6 +9,7 @@ import {
   Input,
   InputNumber,
   Progress,
+  Radio,
   Segmented,
   Switch,
   Tag,
@@ -15,7 +17,7 @@ import {
 import { CheckOutlined, CloudDownloadOutlined, RightOutlined } from "@ant-design/icons";
 import { downloadModel, subscribeModelDownload, SubtitleApiError, type WsHandle } from "../api";
 import { formatSize } from "../format";
-import { LANGUAGE_OPTIONS } from "../labels";
+import { languageOptions } from "../labels";
 import { STUDIO } from "../theme";
 import type { Language, ModelInfo } from "../types";
 
@@ -89,8 +91,8 @@ interface Props {
   onModelsChanged: () => void;
 }
 
-const PAUSE_PRESETS = [
-  { label: "关闭", value: 0 },
+const pausePresets = () => [
+  { label: t("关闭"), value: 0 },
   { label: "300ms", value: 300 },
   { label: "500ms", value: 500 },
 ];
@@ -169,7 +171,7 @@ export default function SettingsDrawer({
         if (!mountedRef.current) return;
         setDownloadingId(null);
         setDlError({
-          msg: e instanceof SubtitleApiError ? e.message : "下载请求发送失败。",
+          msg: e instanceof SubtitleApiError ? localize(e.message) : t("下载请求发送失败。"),
           detail: e instanceof SubtitleApiError ? e.detail : undefined,
         });
         return;
@@ -186,13 +188,13 @@ export default function SettingsDrawer({
             setDlPercent(100);
             wsRef.current?.close();
             wsRef.current = null;
-            message.success("模型已就绪");
+            message.success(t("模型已就绪"));
             onModelsChanged();
           } else if (ev.type === "error") {
             settledRef.current = true;
             setDownloadingId(null);
             setDlError({
-              msg: "下载失败，请检查网络后重试。",
+              msg: t("下载失败，请检查网络后重试。"),
               detail: ev.detail ?? undefined,
             });
           }
@@ -200,12 +202,12 @@ export default function SettingsDrawer({
         onError: () => {
           settledRef.current = true;
           setDownloadingId(null);
-          setDlError({ msg: "连不上后台，下载中断。" });
+          setDlError({ msg: t("连不上后台，下载中断。") });
         },
         onClose: () => {
           if (!settledRef.current) {
             setDownloadingId(null);
-            setDlError({ msg: "下载连接断开，请重试。" });
+            setDlError({ msg: t("下载连接断开，请重试。") });
           }
         },
       });
@@ -218,7 +220,7 @@ export default function SettingsDrawer({
     setDiarNotice(null);
     if (prefs.diarization && !model.diarization) {
       onChangePrefs({ fileModelId: model.id, diarization: false });
-      setDiarNotice("该模型不支持区分说话人，已自动关闭。");
+      setDiarNotice(t("该模型不支持区分说话人，已自动关闭。"));
     } else {
       onChangePrefs({ fileModelId: model.id });
     }
@@ -229,7 +231,7 @@ export default function SettingsDrawer({
     setDiarNotice(null);
     if (checked && !activeFileModel?.diarization && diarModel) {
       onChangePrefs({ diarization: true, fileModelId: diarModel.id });
-      setDiarNotice("说话人分离需使用 Paraformer，已自动切换模型。");
+      setDiarNotice(t("说话人分离需使用 Paraformer，已自动切换模型。"));
       return;
     }
     onChangePrefs({ diarization: checked });
@@ -243,7 +245,7 @@ export default function SettingsDrawer({
 
   return (
     <Drawer
-      title={mode === "file" ? "转写参数" : "实时转写参数"}
+      title={mode === "file" ? t("转写参数") : t("实时转写参数")}
       open={open}
       onClose={onClose}
       width={372}
@@ -260,12 +262,12 @@ export default function SettingsDrawer({
                 onRerun();
               }}
             >
-              应用参数并重新转写
+              {t("应用参数并重新转写")}
             </Button>
           )}
           <div className="drawer-footer-meta">
             <span>
-              运行环境 · {compute.startsWith("GPU") ? "GPU 加速" : "CPU 离线"}
+              {t("运行环境 ·")} {compute.startsWith("GPU") ? t("GPU 加速") : t("CPU 离线")}
             </span>
             <a
               href="https://github.com/rockbenben/funasr-subtitle"
@@ -280,23 +282,34 @@ export default function SettingsDrawer({
     >
       {mode === "file" && (
         <div className="drawer-section">
-          <span id={langLabelId} className="drawer-label">语言</span>
-          <Segmented
-            block
-            size="small"
-            aria-labelledby={langLabelId}
-            disabled={running}
-            value={prefs.language}
-            onChange={(v) => onChangePrefs({ language: v as Language })}
-            options={LANGUAGE_OPTIONS.map((o) => ({ label: o.label, value: o.value }))}
-          />
+          <span id={langLabelId} className="drawer-label">{t("语言")}</span>
+          {getLocale() === "en" ? (
+            <Radio.Group
+              className="audio-language-options"
+              aria-labelledby={langLabelId}
+              disabled={running}
+              value={prefs.language}
+              onChange={(e) => onChangePrefs({ language: e.target.value })}
+              options={languageOptions()}
+            />
+          ) : (
+            <Segmented
+              block
+              size="small"
+              aria-labelledby={langLabelId}
+              disabled={running}
+              value={prefs.language}
+              onChange={(v) => onChangePrefs({ language: v as Language })}
+              options={languageOptions()}
+            />
+          )}
         </div>
       )}
 
       <div className="drawer-section">
         {mode === "file" ? (
           <fieldset className="drawer-fieldset">
-            <legend className="drawer-label">识别模型</legend>
+            <legend className="drawer-label">{t("识别模型")}</legend>
             <div className="model-list">
               {visibleModels.map((model, idx) => {
                 const selected = model.id === activeFileModelId;
@@ -319,7 +332,7 @@ export default function SettingsDrawer({
                     />
                     <div className="model-option-head">
                       <label htmlFor={radioId} className="model-option-label">
-                        <span className="model-option-name">{model.name}</span>
+                        <span className="model-option-name">{localize(model.name)}</span>
                         {selected && (
                           <CheckOutlined
                             aria-hidden="true"
@@ -329,10 +342,10 @@ export default function SettingsDrawer({
                       </label>
                     </div>
                     <div className="model-option-meta">
-                      <span>约 {formatSize(model.size_mb)}</span>
+                      <span>{t("约 {0}", formatSize(model.size_mb))}</span>
                       {model.downloaded ? (
                         <Tag color="default" style={{ margin: 0, fontSize: 11 }}>
-                          已就绪
+                          {t("已就绪")}
                         </Tag>
                       ) : (
                         <span className="model-option-action">
@@ -345,7 +358,7 @@ export default function SettingsDrawer({
                             onClick={() => void startDownload(model.id)}
                             style={{ color: STUDIO.accent, paddingInline: 6 }}
                           >
-                            {isDownloading ? "下载中" : "提前下载"}
+                            {isDownloading ? t("下载中") : t("提前下载")}
                           </Button>
                         </span>
                       )}
@@ -357,7 +370,7 @@ export default function SettingsDrawer({
                           percent={Math.round(dlPercent)}
                           strokeColor={STUDIO.accent}
                           size="small"
-                          aria-label={`下载进度：${model.name}`}
+                          aria-label={t("下载进度：{0}", localize(model.name))}
                         />
                         {dlDetail && (
                           <span className="mono drawer-hint" style={{ fontSize: 11 }}>
@@ -371,13 +384,13 @@ export default function SettingsDrawer({
                       <div className="model-hotword-box">
                         <Flex vertical gap={6}>
                           <label htmlFor={hotwordsId} className="drawer-label">
-                            热词（空格分隔，可不填）
+                            {t("热词（空格分隔，可不填）")}
                           </label>
                           <Input
                             id={hotwordsId}
                             value={prefs.hotwords}
                             disabled={running}
-                            placeholder="如：专有名词 人名 产品名"
+                            placeholder={t("如：专有名词 人名 产品名")}
                             onChange={(e) => onChangePrefs({ hotwords: e.target.value })}
                           />
                         </Flex>
@@ -390,24 +403,24 @@ export default function SettingsDrawer({
           </fieldset>
         ) : (
           <>
-            <span className="drawer-label">中文实时模型</span>
+            <span className="drawer-label">{t("中文实时模型")}</span>
             <div className="model-list">
               {visibleModels.map((model) => {
                 const isDownloading = downloadingId === model.id;
                 return (
                   <div key={model.id} className="model-option is-selected">
                     <div className="model-option-head">
-                      <span className="model-option-name">{model.name}</span>
+                      <span className="model-option-name">{localize(model.name)}</span>
                       <CheckOutlined
                         aria-hidden="true"
                         style={{ color: STUDIO.accent, fontSize: 13 }}
                       />
                     </div>
                     <div className="model-option-meta">
-                      <span>约 {formatSize(model.size_mb)}</span>
+                      <span>{t("约 {0}", formatSize(model.size_mb))}</span>
                       {model.downloaded ? (
                         <Tag color="default" style={{ margin: 0, fontSize: 11 }}>
-                          已就绪
+                          {t("已就绪")}
                         </Tag>
                       ) : (
                         <Button
@@ -419,7 +432,7 @@ export default function SettingsDrawer({
                           onClick={() => void startDownload(model.id)}
                           style={{ color: STUDIO.accent, paddingInline: 6 }}
                         >
-                          {isDownloading ? "下载中" : "提前下载"}
+                          {isDownloading ? t("下载中") : t("提前下载")}
                         </Button>
                       )}
                     </div>
@@ -430,7 +443,7 @@ export default function SettingsDrawer({
                           percent={Math.round(dlPercent)}
                           strokeColor={STUDIO.accent}
                           size="small"
-                          aria-label={`下载进度：${model.name}`}
+                          aria-label={t("下载进度：{0}", localize(model.name))}
                         />
                         {dlDetail && (
                           <span className="mono drawer-hint" style={{ fontSize: 11 }}>
@@ -450,11 +463,11 @@ export default function SettingsDrawer({
           <Alert
             type="error"
             showIcon
-            title={dlError.msg}
+            title={localize(dlError.msg)}
             description={
               dlError.detail ? (
                 <details className="error-details">
-                  <summary>查看详情</summary>
+                  <summary>{t("查看详情")}</summary>
                   <pre className="mono" tabIndex={0}>{dlError.detail}</pre>
                 </details>
               ) : undefined
@@ -468,10 +481,10 @@ export default function SettingsDrawer({
           <div className="drawer-toggle-row">
             <Flex vertical gap={2}>
               <label htmlFor={diarId} style={{ fontSize: 13.5, fontWeight: 500, cursor: "pointer" }}>
-                区分说话人
+                {t("区分说话人")}
               </label>
               <span id={diarHintId} className="drawer-hint">
-                在字幕中标注 [spk0]、[spk1]
+                {t("在字幕中标注 [spk0]、[spk1]")}
               </span>
             </Flex>
             <Switch
@@ -494,14 +507,14 @@ export default function SettingsDrawer({
         <div className="drawer-section">
           <details className="drawer-accordion" open={hasAdvancedChanges}>
             <summary>
-              <span>字幕断句与格式{hasAdvancedChanges ? " · 已自定义" : ""}</span>
+              <span>{t("字幕断句与格式")}{hasAdvancedChanges ? t(" · 已自定义") : ""}</span>
               <RightOutlined className="accordion-chevron" aria-hidden="true" />
             </summary>
             <div className="drawer-accordion-body">
               <Flex vertical gap={6}>
                 <Flex justify="space-between" align="center">
-                  <label htmlFor={maxCharsId} className="drawer-label">每行最多字数</label>
-                  <span id={maxCharsHintId} className="drawer-hint">0 = 不限</span>
+                  <label htmlFor={maxCharsId} className="drawer-label">{t("每行最多字数")}</label>
+                  <span id={maxCharsHintId} className="drawer-hint">{t("0 = 不限")}</span>
                 </Flex>
                 <InputNumber
                   id={maxCharsId}
@@ -516,7 +529,7 @@ export default function SettingsDrawer({
               </Flex>
 
               <Flex vertical gap={6}>
-                <span id={puncLabelId} className="drawer-label">标点模式</span>
+                <span id={puncLabelId} className="drawer-label">{t("标点模式")}</span>
                 <Segmented
                   block
                   size="small"
@@ -525,23 +538,23 @@ export default function SettingsDrawer({
                   value={prefs.punctuation}
                   onChange={(v) => onChangePrefs({ punctuation: v as "auto" | "on" | "off" })}
                   options={[
-                    { label: "自动", value: "auto" },
-                    { label: "加标点", value: "on" },
-                    { label: "不加标点", value: "off" },
+                    { label: t("自动"), value: "auto" },
+                    { label: t("加标点"), value: "on" },
+                    { label: t("不加标点"), value: "off" },
                   ]}
                 />
-                <span className="drawer-hint">自动模式对中文加标点，对英文按停顿切句。</span>
+                <span className="drawer-hint">{t("自动模式对中文加标点，对英文按停顿切句。")}</span>
               </Flex>
 
               <Flex vertical gap={6}>
-                <label htmlFor={pauseMsId} className="drawer-label">按停顿断句（毫秒）</label>
+                <label htmlFor={pauseMsId} className="drawer-label">{t("按停顿断句（毫秒）")}</label>
                 <span id={pauseHintId} className="drawer-hint">
-                  说话停顿超过该时长优先断行；最小有效值约 150ms，0 表示关闭。
+                  {t("说话停顿超过该时长优先断行；最小有效值约 150ms，0 表示关闭。")}
                 </span>
                 <Segmented
                   block
                   size="small"
-                  aria-label="按停顿断句预设"
+                  aria-label={t("按停顿断句预设")}
                   disabled={running}
                   value={pausePresetValue}
                   onChange={(v) => {
@@ -549,8 +562,8 @@ export default function SettingsDrawer({
                     if (num >= 0) onChangePrefs({ pauseMs: num });
                   }}
                   options={[
-                    ...PAUSE_PRESETS,
-                    ...(pausePresetValue === -1 ? [{ label: "自定义", value: -1 }] : []),
+                    ...pausePresets(),
+                    ...(pausePresetValue === -1 ? [{ label: t("自定义"), value: -1 }] : []),
                   ]}
                 />
                 <InputNumber
@@ -569,10 +582,10 @@ export default function SettingsDrawer({
               <div className="drawer-toggle-row">
                 <Flex vertical gap={2}>
                   <label htmlFor={itnId} style={{ fontSize: 13, cursor: "pointer" }}>
-                    数字转阿拉伯数字
+                    {t("数字转阿拉伯数字")}
                   </label>
                   <span id={itnHintId} className="drawer-hint">
-                    「二零二五年」写为 2025年
+                    {t("「二零二五年」写为 2025年")}
                   </span>
                 </Flex>
                 <Switch
@@ -590,8 +603,8 @@ export default function SettingsDrawer({
         <div className="drawer-section">
           <Flex vertical gap={6}>
             <Flex justify="space-between" align="center">
-              <label htmlFor={maxCharsId} className="drawer-label">每行最多字数</label>
-              <span id={maxCharsHintId} className="drawer-hint">0 = 不限</span>
+              <label htmlFor={maxCharsId} className="drawer-label">{t("每行最多字数")}</label>
+              <span id={maxCharsHintId} className="drawer-hint">{t("0 = 不限")}</span>
             </Flex>
             <InputNumber
               id={maxCharsId}
@@ -605,7 +618,7 @@ export default function SettingsDrawer({
             />
           </Flex>
           <span className="drawer-hint">
-            实时模式仅支持中文，暂不加标点与区分说话人；时间按收音块估算，精确对轴请用文件转写。
+            {t("实时模式仅支持中文，暂不加标点与区分说话人；时间按收音块估算，精确对轴请用文件转写。")}
           </span>
         </div>
       )}

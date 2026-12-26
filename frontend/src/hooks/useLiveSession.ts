@@ -1,3 +1,4 @@
+import { t, localize } from "../i18n.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { App as AntApp } from "antd";
 import { downloadModel, subscribeModelDownload, SubtitleApiError, type WsHandle } from "../api";
@@ -48,7 +49,7 @@ export function useLiveSession({ liveModel, loadModels, prefs }: ModelState) {
   // 实时模型下载（State 3A 未就位时）。
   const startLiveModelDownload = useCallback(async () => {
     if (!liveModel || liveDl.active) return;
-    setLiveDl({ active: true, percent: 0, detail: `约 ${formatSize(liveModel.size_mb)}` });
+    setLiveDl({ active: true, percent: 0, detail: t("约 {0}", formatSize(liveModel.size_mb)) });
     liveDlWsRef.current?.close();
     liveDlWsRef.current = null;
     try {
@@ -59,7 +60,7 @@ export function useLiveSession({ liveModel, loadModels, prefs }: ModelState) {
         active: false,
         percent: 0,
         detail: "",
-        error: e instanceof SubtitleApiError ? e.message : "下载请求发送失败。",
+        error: e instanceof SubtitleApiError ? localize(e.message) : t("下载请求发送失败。"),
         errorDetail: e instanceof SubtitleApiError ? e.detail : undefined,
       });
       return;
@@ -79,7 +80,7 @@ export function useLiveSession({ liveModel, loadModels, prefs }: ModelState) {
           liveDlWsRef.current?.close();
           liveDlWsRef.current = null;
           setLiveDl({ active: false, percent: 100, detail: "" });
-          message.success("中文实时模型已就绪");
+          message.success(t("中文实时模型已就绪"));
           void loadModels();
         } else if (ev.type === "error") {
           settled = true;
@@ -87,18 +88,18 @@ export function useLiveSession({ liveModel, loadModels, prefs }: ModelState) {
             active: false,
             percent: 0,
             detail: "",
-            error: "下载失败，请检查网络后重试。",
+            error: t("下载失败，请检查网络后重试。"),
             errorDetail: ev.detail,
           });
         }
       },
       onError: () => {
         settled = true;
-        setLiveDl({ active: false, percent: 0, detail: "", error: "连不上后台，下载中断。" });
+        setLiveDl({ active: false, percent: 0, detail: "", error: t("连不上后台，下载中断。") });
       },
       onClose: () => {
         if (!settled) {
-          setLiveDl({ active: false, percent: 0, detail: "", error: "下载连接断开，请重试。" });
+          setLiveDl({ active: false, percent: 0, detail: "", error: t("下载连接断开，请重试。") });
         }
       },
     });
@@ -176,7 +177,7 @@ export function useLiveSession({ liveModel, loadModels, prefs }: ModelState) {
             }
             return {
               kind: "error",
-              filename: source === "microphone" ? "麦克风实时收音" : "电脑声音实时收音",
+              filename: source === "microphone" ? t("麦克风实时收音") : t("电脑声音实时收音"),
               message: errMsg,
               detail,
             };

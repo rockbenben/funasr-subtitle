@@ -1,5 +1,6 @@
+import { t, localize } from "./i18n.ts";
 import type { Language, ModelInfo } from "./types";
-import { LANGUAGE_OPTIONS } from "./labels.ts";
+import { languageOptions } from "./labels.ts";
 
 export function formatSize(mb: number): string {
   return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`;
@@ -19,12 +20,12 @@ export function formatTimestamp(ms: number): string {
 
 /** 去掉模型名里的括号副注，用于首屏胶囊与底栏摘要。 */
 export function shortModelName(model: ModelInfo | undefined): string {
-  if (!model) return "默认模型";
-  return model.name.replace(/（.*?）|\(.*?\)/g, "").trim() || model.name;
+  if (!model) return t("默认模型");
+  return localize(model.name.replace(/（.*?）|\(.*?\)/g, "").trim() || model.name);
 }
 
 export function languageLabel(lang: Language): string {
-  return LANGUAGE_OPTIONS.find((o) => o.value === lang)?.label ?? lang;
+  return languageOptions().find((o) => o.value === lang)?.label ?? lang;
 }
 
 /** 拆分主文件名与扩展名，用于单行截断时保留后缀可见。 */

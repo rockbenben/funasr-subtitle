@@ -1,3 +1,4 @@
+import { t } from "./i18n.ts";
 // Centralized REST + WebSocket access for the funasr-subtitle backend.
 //
 // All URLs are relative so the app works both behind the Vite dev proxy
@@ -32,7 +33,7 @@ export class SubtitleApiError extends Error {
 
 async function parseError(res: Response): Promise<never> {
   let code = `http_${res.status}`;
-  let message = res.statusText || "请求失败";
+  let message = res.statusText || t("请求失败");
   let detail: string | undefined;
   try {
     const body = await res.json();

@@ -186,6 +186,15 @@ def _bind_server_socket(preferred: int = DEFAULT_PORT) -> Iterator[socket.socket
         yield sock
 
 
+def _tray_labels(language_id: int) -> tuple[str, str]:
+    # A tray icon is shared by all browser profiles. Use the Windows UI language.
+    if language_id in (0x0404, 0x0C04, 0x1404, 0x7C04):  # Taiwan, Hong Kong, Macao, zh-Hant
+        return "開啟 funasr-subtitle", "結束（會清除字幕）"
+    if language_id & 0x03FF == 0x09:  # English, any region
+        return "Open funasr-subtitle", "Quit and clear subtitles"
+    return "打开 funasr-subtitle", "退出（会清除字幕）"
+
+
 def _start_tray(url: str, shutdown) -> None:  # noqa: ANN001
     """系统托盘（可选，§4）。缺 pystray/pillow 时静默跳过。"""
     try:
@@ -207,10 +216,12 @@ def _start_tray(url: str, shutdown) -> None:  # noqa: ANN001
         icon.stop()
         shutdown()
 
+    language_id = ctypes.windll.kernel32.GetUserDefaultUILanguage() if sys.platform == "win32" else 0
+    open_label, quit_label = _tray_labels(language_id)
     icon = pystray.Icon("funasr-subtitle", img, "funasr-subtitle",
                         menu=pystray.Menu(
-                            pystray.MenuItem("打开 funasr-subtitle", _open, default=True),
-                            pystray.MenuItem("退出（会清除字幕）", _quit)))
+                            pystray.MenuItem(open_label, _open, default=True),
+                            pystray.MenuItem(quit_label, _quit)))
     threading.Thread(target=icon.run, daemon=True).start()
 
 

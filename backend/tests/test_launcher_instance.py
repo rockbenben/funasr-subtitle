@@ -145,3 +145,12 @@ def test_launcher_holds_fallback_socket_until_server_started(monkeypatch):
         monkeypatch.setattr(main, "app", main.create_app())
         monkeypatch.setattr(uvicorn.Server, "run", serve)
         main.run()
+
+
+def test_tray_language_follows_windows_ui():
+    assert main._tray_labels(0x0804) == ("打开 funasr-subtitle", "退出（会清除字幕）")
+    assert main._tray_labels(0x0C04) == ("開啟 funasr-subtitle", "結束（會清除字幕）")
+    assert main._tray_labels(0x0404) == main._tray_labels(0x1404)
+    assert main._tray_labels(0x0809) == ("Open funasr-subtitle", "Quit and clear subtitles")
+    assert main._tray_labels(0x0409) == main._tray_labels(0x0809)
+    assert main._tray_labels(0) == main._tray_labels(0x0804)

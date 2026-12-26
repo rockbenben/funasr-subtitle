@@ -1494,6 +1494,16 @@ body.caption-window { background: var(--pip-bg); background-image: none; color-s
   padding-top: 20px;
   border-top: 1px solid var(--border-subtle);
 }
+.audio-language-options.ant-radio-group {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  row-gap: 8px;
+}
+
+.audio-language-options .ant-radio-wrapper {
+  margin-inline-end: 0;
+}
+
 .drawer-label {
   font-size: 0.78125rem;
   font-weight: 600;

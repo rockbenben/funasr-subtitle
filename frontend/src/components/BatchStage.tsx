@@ -1,3 +1,4 @@
+import { t, getLocale, localize } from "../i18n.ts";
 import { useMemo, type CSSProperties } from "react";
 import {
   Button,
@@ -26,7 +27,7 @@ import {
   type QueueItem,
 } from "../batch";
 import { splitFilename } from "../format";
-import { STAGE_LABELS } from "../labels";
+import { stageLabels } from "../labels";
 import type { ExportFormat, Job } from "../types";
 import QueueStatusPanel, { type ModelDownloadBanner } from "./QueueStatusPanel";
 import TranscriptStage from "./TranscriptStage";
@@ -53,20 +54,20 @@ interface Props {
 
 function itemSubStatus(item: QueueItem, modelDownloading: boolean): string {
   if (item.status === "waiting") {
-    return modelDownloading ? "等待模型下载" : "排队中";
+    return modelDownloading ? t("等待模型下载") : t("排队中");
   }
-  if (item.status === "uploading") return "正在准备…";
+  if (item.status === "uploading") return t("正在准备…");
   if (item.status === "transcribing") {
-    const label = item.stage ? STAGE_LABELS[item.stage] : "准备中";
+    const label = item.stage ? stageLabels()[item.stage] : t("准备中");
     return `${label} · ${Math.round(item.percent)}%`;
   }
   if (item.status === "done") {
     const count = item.job?.segments.length ?? 0;
-    const suffix = item.restored ? " · 已恢复" : "";
-    return count > 0 ? `${count} 句${suffix}` : `无人声${suffix}`;
+    const suffix = item.restored ? t(" · 已恢复") : "";
+    return count > 0 ? t("{0} 句{1}", count, suffix) : t("无人声{0}", suffix);
   }
-  if (item.status === "cancelled") return "已取消";
-  return "转写失败";
+  if (item.status === "cancelled") return t("已取消");
+  return t("转写失败");
 }
 
 function renderStatusIcon(item: QueueItem) {
@@ -115,29 +116,30 @@ export default function BatchStage({
     [queue, selectedUid],
   );
 
+  const locale = getLocale();
   const statusHeadline = useMemo(() => {
     if (modelDl.active) {
-      return `首次下载模型 · ${modelDl.modelName} ${Math.round(modelDl.percent)}%`;
+      return t("首次下载模型 · {0} {1}%", localize(modelDl.modelName), Math.round(modelDl.percent));
     }
     if (summary.activeItem) {
-      return `已完成 ${summary.done} / ${summary.total} · 正在转写第 ${summary.activeIndex + 1} 个`;
+      return t("已完成 {0} / {1} · 正在转写第 {2} 个", summary.done, summary.total, summary.activeIndex + 1);
     }
     if (summary.waiting > 0) {
-      return `排队中 · 已完成 ${summary.done} / ${summary.total}`;
+      return t("排队中 · 已完成 {0} / {1}", summary.done, summary.total);
     }
     const extras: string[] = [];
-    if (summary.failed > 0) extras.push(`${summary.failed} 个失败`);
-    if (summary.cancelled > 0) extras.push(`${summary.cancelled} 个已取消`);
+    if (summary.failed > 0) extras.push(t("{0} 个失败", summary.failed));
+    if (summary.cancelled > 0) extras.push(t("{0} 个已取消", summary.cancelled));
     if (extras.length > 0) {
-      return `已完成 ${summary.done} / ${summary.total} · ${extras.join(" · ")}`;
+      return t("已完成 {0} / {1} · {2}", summary.done, summary.total, extras.join(" · "));
     }
-    return `全部完成 · 共 ${summary.done} 个文件`;
-  }, [modelDl.active, modelDl.modelName, modelDl.percent, summary]);
+    return t("全部完成 · 共 {0} 个文件", summary.done);
+  }, [locale, modelDl.active, modelDl.modelName, modelDl.percent, summary]);
 
   const batchFormats: MenuProps["items"] = [
-    { key: "vtt", label: "批量导出 .vtt（ZIP）" },
-    { key: "txt", label: "批量导出 .txt（ZIP）" },
-    { key: "json", label: "批量导出 .json（ZIP）" },
+    { key: "vtt", label: t("批量导出 .vtt（ZIP）") },
+    { key: "txt", label: t("批量导出 .txt（ZIP）") },
+    { key: "json", label: t("批量导出 .json（ZIP）") },
   ];
 
   const onFormatMenuClick: MenuProps["onClick"] = ({ key }) => {
@@ -147,10 +149,10 @@ export default function BatchStage({
   };
 
   return (
-    <section className="batch-stage" aria-label="批量转写工作台">
+    <section className="batch-stage" aria-label={t("批量转写工作台")}>
       <header className="batch-header">
         <div className="batch-header-meta">
-          <h1 className="batch-title">批量转写</h1>
+          <h1 className="batch-title">{t("批量转写")}</h1>
           <span className="batch-summary mono">{statusHeadline}</span>
         </div>
 
@@ -165,7 +167,7 @@ export default function BatchStage({
               disabled={summary.exportable === 0}
               onClick={() => onExportBatch("srt")}
             >
-              批量导出 .srt{summary.exportable > 0 ? ` (${summary.exportable})` : ""}
+              {t("批量导出 .srt")}{summary.exportable > 0 ? ` (${summary.exportable})` : ""}
             </Button>
             <Dropdown
               menu={{ items: batchFormats, onClick: onFormatMenuClick }}
@@ -176,34 +178,34 @@ export default function BatchStage({
                 className="split-export-more"
                 color="primary"
                 variant="solid"
-                aria-label="更多批量导出格式"
+                aria-label={t("更多批量导出格式")}
                 icon={<DownOutlined style={{ fontSize: 11 }} />}
               />
             </Dropdown>
           </div>
 
           <Button icon={<PlusOutlined />} onClick={onAddFiles}>
-            添加文件
+            {t("添加文件")}
           </Button>
 
           {isBusy ? (
             <Button icon={<StopOutlined />} onClick={onCancelAll}>
-              全部停止
+              {t("全部停止")}
             </Button>
           ) : summary.exportable > 0 ? (
             <Popconfirm
-              title="清空当前列表？"
-              description="未导出的字幕将会清除，请确认已完成导出。"
-              okText="清空"
-              cancelText="取消"
+              title={t("清空当前列表？")}
+              description={t("未导出的字幕将会清除，请确认已完成导出。")}
+              okText={t("清空")}
+              cancelText={t("取消")}
               okButtonProps={{ danger: true, variant: "outlined" }}
               onConfirm={onClearAll}
             >
-              <Button icon={<DeleteOutlined />}>清空</Button>
+              <Button icon={<DeleteOutlined />}>{t("清空")}</Button>
             </Popconfirm>
           ) : (
             <Button icon={<DeleteOutlined />} onClick={onClearAll}>
-              清空
+              {t("清空")}
             </Button>
           )}
         </div>
@@ -224,7 +226,7 @@ export default function BatchStage({
       </header>
 
       <div className="batch-body">
-        <aside className="batch-sidebar" aria-label="转写队列">
+        <aside className="batch-sidebar" aria-label={t("转写队列")}>
           <div className="batch-sidebar-list">
             {queue.map((item) => {
               const isSelected = selected?.uid === item.uid;
@@ -268,11 +270,11 @@ export default function BatchStage({
 
                   <div className="queue-item-actions">
                     {canRetry && (
-                      <Tooltip title="重新转写">
+                      <Tooltip title={t("重新转写")}>
                         <button
                           type="button"
                           className="queue-icon-btn"
-                          aria-label={`重新转写 ${item.filename}`}
+                          aria-label={t("重新转写 {0}", item.filename)}
                           onClick={() => onRetryItem(item.uid)}
                         >
                           <ReloadOutlined />
@@ -280,22 +282,22 @@ export default function BatchStage({
                       </Tooltip>
                     )}
                     {active ? (
-                      <Tooltip title="取消当前文件">
+                      <Tooltip title={t("取消当前文件")}>
                         <button
                           type="button"
                           className="queue-icon-btn is-danger"
-                          aria-label={`取消 ${item.filename}`}
+                          aria-label={t("取消 {0}", item.filename)}
                           onClick={() => onCancelItem(item.uid)}
                         >
                           <CloseOutlined />
                         </button>
                       </Tooltip>
                     ) : (
-                      <Tooltip title="移出列表">
+                      <Tooltip title={t("移出列表")}>
                         <button
                           type="button"
                           className="queue-icon-btn"
-                          aria-label={`移出 ${item.filename}`}
+                          aria-label={t("移出 {0}", item.filename)}
                           onClick={() => onRemoveItem(item.uid)}
                         >
                           <CloseOutlined />
@@ -308,7 +310,7 @@ export default function BatchStage({
             })}
           </div>
           <div className="batch-sidebar-hint">
-            拖入更多音视频即可追加到队列
+            {t("拖入更多音视频即可追加到队列")}
           </div>
         </aside>
 

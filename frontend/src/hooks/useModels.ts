@@ -1,3 +1,4 @@
+import { t, getLocale, localize } from "../i18n.ts";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getModels, SubtitleApiError } from "../api";
 import { DEFAULT_PREFS, loadStoredPrefs, saveStoredPrefs, type UserPrefs } from "../components/SettingsDrawer";
@@ -32,7 +33,7 @@ export function useModels() {
       });
     } catch (e) {
       setModelsError(
-        e instanceof SubtitleApiError ? e.message : "连不上本地服务，后台可能尚未启动。",
+        e instanceof SubtitleApiError ? localize(e.message) : t("连不上本地服务，后台可能尚未启动。"),
       );
     }
   }, []);
@@ -70,37 +71,38 @@ export function useModels() {
     );
   }, [activeFileModelId, defaultFileModelId, prefs]);
 
+  const locale = getLocale();
   const paramSummary = useMemo(() => {
     const parts: string[] = [
-      prefs.language === "auto" ? "自动语言" : languageLabel(prefs.language),
+      prefs.language === "auto" ? t("自动语言") : languageLabel(prefs.language),
       shortModelName(activeFileModel),
     ];
-    if (prefs.diarization && activeFileModel?.diarization) parts.push("区分说话人");
+    if (prefs.diarization && activeFileModel?.diarization) parts.push(t("区分说话人"));
     if (prefs.maxChars !== DEFAULT_PREFS.maxChars) {
-      parts.push(prefs.maxChars === 0 ? "不限行宽" : `每行 ${prefs.maxChars} 字`);
+      parts.push(prefs.maxChars === 0 ? t("不限行宽") : t("每行 {0} 字", prefs.maxChars));
     }
-    if (prefs.pauseMs > 0) parts.push(`停顿 ${prefs.pauseMs}ms`);
+    if (prefs.pauseMs > 0) parts.push(t("停顿 {0}ms", prefs.pauseMs));
     if (prefs.punctuation !== "auto") {
-      parts.push(prefs.punctuation === "on" ? "强加标点" : "无标点");
+      parts.push(prefs.punctuation === "on" ? t("强加标点") : t("无标点"));
     }
-    if (!prefs.itn) parts.push("保留中文数字");
+    if (!prefs.itn) parts.push(t("保留中文数字"));
     return parts.join(" · ");
-  }, [activeFileModel, prefs]);
+  }, [locale, activeFileModel, prefs]);
 
   const paramSummaryForJob = useCallback(
     (job: Job) => {
       if (job.source && job.source !== "file") {
-        return `中文实时字幕 · 每行 ${job.options.max_chars ?? 30} 字`;
+        return t("中文实时字幕 · 每行 {0} 字", job.options.max_chars ?? 30);
       }
       const usedModel = models.find((m) => m.id === job.options.model_id);
       const parts = [
         job.options.language === "auto"
-          ? "自动语言"
+          ? t("自动语言")
           : languageLabel(job.options.language as Language),
         shortModelName(usedModel),
-        job.options.max_chars === 0 ? "不限行宽" : `每行 ${job.options.max_chars ?? 30} 字`,
+        job.options.max_chars === 0 ? t("不限行宽") : t("每行 {0} 字", job.options.max_chars ?? 30),
       ];
-      if (job.options.diarization) parts.push("区分说话人");
+      if (job.options.diarization) parts.push(t("区分说话人"));
       return parts.join(" · ");
     },
     [models],

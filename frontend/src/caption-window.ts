@@ -1,3 +1,4 @@
+import { t } from "./i18n.ts";
 type CaptionHost = Pick<Window, "open"> & {
   documentPictureInPicture?: {
     requestWindow: (options: { width: number; height: number }) => Promise<Window>;
@@ -20,7 +21,7 @@ export async function openCaptionWindow(host: CaptionHost = window): Promise<Cap
       let target: Window;
       try {
         target = await Promise.race([request, new Promise<never>((_, reject) => {
-          timer = setTimeout(() => { expired = true; reject(new Error("画中画未响应")); }, 1500);
+          timer = setTimeout(() => { expired = true; reject(new Error(t("画中画未响应"))); }, 1500);
         })]);
       } finally {
         clearTimeout(timer);
@@ -31,14 +32,14 @@ export async function openCaptionWindow(host: CaptionHost = window): Promise<Cap
     }
   }
   const target = host.open("", "_blank", "popup,width=720,height=360");
-  if (!target) throw new Error("字幕窗口被拦截了，请允许此页面打开弹窗后重试。");
-  if (target === host || target.closed) throw new Error("浏览器没有提供独立窗口，已保留主页面。");
+  if (!target) throw new Error(t("字幕窗口被拦截了，请允许此页面打开弹窗后重试。"));
+  if (target === host || target.closed) throw new Error(t("浏览器没有提供独立窗口，已保留主页面。"));
   return { window: target, kind: "popup" };
 }
 
 export function prepareCaptionWindow(target: Window, source: Document, css: string): HTMLElement {
   const doc = target.document;
-  doc.title = "实时字幕 · funasr-subtitle";
+  doc.title = t("实时字幕 · funasr-subtitle");
   doc.documentElement.lang = source.documentElement.lang || "zh-CN";
   const base = doc.createElement("base");
   base.href = source.baseURI;

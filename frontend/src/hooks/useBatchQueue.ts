@@ -1,3 +1,4 @@
+import { t, localize } from "../i18n.ts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { App as AntApp } from "antd";
 import { exportBatch, SubtitleApiError, triggerBlobDownload } from "../api";
@@ -66,8 +67,8 @@ export function useBatchQueue(
         } else {
           message.info(
             added.length === 1
-              ? `已加入队列：${added[0].filename}`
-              : `已加入队列：${added.length} 个文件`,
+              ? t("已加入队列：{0}", added[0].filename)
+              : t("已加入队列：{0} 个文件", added.length),
           );
         }
       }
@@ -143,14 +144,14 @@ export function useBatchQueue(
         triggerBlobDownload(res.blob, res.filename);
         if (res.missingCount > 0) {
           message.warning(
-            `已打包导出 ${res.exportedCount} 个 .${fmt}，另有 ${res.missingCount} 个较早任务已过期。`,
+            t("已打包导出 {0} 个 .{1}，另有 {2} 个较早任务已过期。", res.exportedCount, fmt, res.missingCount),
           );
         } else {
-          message.success(`已打包导出 ${res.exportedCount} 个 .${fmt}（ZIP）`);
+          message.success(t("已打包导出 {0} 个 .{1}（ZIP）", res.exportedCount, fmt));
         }
       } catch (e) {
         message.error(
-          e instanceof SubtitleApiError ? e.message : "批量导出失败，请重试。",
+          e instanceof SubtitleApiError ? localize(e.message) : t("批量导出失败，请重试。"),
         );
       } finally {
         setBatchExporting(false);
