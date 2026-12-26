@@ -262,7 +262,8 @@ def test_export_batch_skips_inflight_and_sanitizes_zip_names(client):
         assert "保留名条目" in zf.read("_CON.srt").decode("utf-8")
 
 
-def test_model_download_retry_resets_stale_error_for_ws(client, monkeypatch):
+@pytest.mark.parametrize("variant", ["onnx", "full"])
+def test_model_download_retry_resets_stale_error_for_ws(client, monkeypatch, variant):
     """下载失败后重试时，先 POST 再连 WS 不得收到上一次失败的残留 error。"""
     import threading
 
@@ -278,7 +279,8 @@ def test_model_download_retry_resets_stale_error_for_ws(client, monkeypatch):
     def _fake_download(model_id, progress=None):
         release.wait(timeout=2.0)
 
-    monkeypatch.setattr(mgr, "download_onnx", _fake_download)
+    monkeypatch.setenv("FUNASR_SUBTITLE_BACKEND", variant)
+    monkeypatch.setattr(mgr, f"download_{variant}", _fake_download)
 
     r = client.post(f"/api/models/{quote(default_id, safe='')}/download")
     assert r.status_code == 200

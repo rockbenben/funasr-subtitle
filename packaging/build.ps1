@@ -13,7 +13,7 @@
   Usage:
     powershell -ExecutionPolicy Bypass -File packaging\build.ps1
     powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -Variant full
-    powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -Version v0.7.1
+    powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -Version v0.7.2
 #>
 param(
     [ValidateSet("onnx", "full")]
