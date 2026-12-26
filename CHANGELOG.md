@@ -4,6 +4,8 @@
 
 ## 未发布
 
+- Windows CPU 整合包改名为 `funasr-subtitle-v<版本>-cpu-win-x64.zip`，CUDA 分卷和合并脚本名称不变。校验文件统一为 `SHA256SUMS-cpu.txt` 和 `SHA256SUMS-cuda.txt`。v0.7.2 的下载链接保持不变。
+
 ## v0.7.2（2026-12-26）
 
 v0.7.0 和 v0.7.1 未发布安装包，请直接使用 v0.7.2。此版修复了 Windows 打包时的 PowerShell 模块加载、完整版下载测试的隔离问题，以及部分系统下英文语言选项被截断的问题。

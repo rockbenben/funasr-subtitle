@@ -13,7 +13,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-VARIANTS = ("onnx", "full")
+VARIANT_LABELS = {"onnx": "cpu", "full": "cuda"}
 VERSION_RE = re.compile(r"v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)")
 ARCHIVE_VERSION_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]*")
 
@@ -28,11 +28,9 @@ def app_version(root: Path = ROOT) -> str:
 def stem_for(variant: str, version: str) -> str:
     if not ARCHIVE_VERSION_RE.fullmatch(version):
         raise ValueError(f"Invalid archive version: {version!r}")
-    if variant == "onnx":
-        return f"funasr-subtitle-{version}-win-x64"
-    if variant == "full":
-        return f"funasr-subtitle-{version}-cuda-win-x64"
-    raise ValueError(f"Unknown variant: {variant!r}")
+    if variant not in VARIANT_LABELS:
+        raise ValueError(f"Unknown variant: {variant!r}")
+    return f"funasr-subtitle-{version}-{VARIANT_LABELS[variant]}-win-x64"
 
 
 def check_version(root: Path, tag: str) -> None:
@@ -88,13 +86,13 @@ def check_assets(
     directory: Path, variant: str, *, version: str | None = None, write: bool = False
 ) -> list[Path]:
     ver = version or f"v{app_version(ROOT)}"
-    variants = VARIANTS if variant == "both" else (variant,)
+    variants = VARIANT_LABELS if variant == "both" else (variant,)
     result = []
     for item in variants:
         files = variant_assets(directory, item, ver)
         if write:
             check_archive(files)
-        manifest = directory / f"SHA256SUMS-{item}.txt"
+        manifest = directory / f"SHA256SUMS-{VARIANT_LABELS[item]}.txt"
         text = "".join(f"{digest(path)}  {path.name}\n" for path in files)
         if write:
             manifest.write_text(text, encoding="ascii", newline="\n")

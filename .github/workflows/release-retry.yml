@@ -20,7 +20,6 @@ jobs:
       GH_REPO: ${{ github.repository }}
       SOURCE_RUN: ${{ inputs.run_id }}
     steps:
-      - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
@@ -41,9 +40,16 @@ jobs:
           for name in ('prepare', 'package (onnx)', 'package (full)'):
               assert any(j['name'] == name and j['conclusion'] == 'success' for j in jobs), name
           assert re.fullmatch(r'v\d+\.\d+\.\d+', source['head_branch'])
+          tag = source['head_branch']
+          assert api(f"repos/{os.environ['GH_REPO']}/commits/{tag}")['sha'] == source['head_sha']
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
               output.write(f"tag={source['head_branch']}\nsha={source['head_sha']}\n")
           PY
+      # Use the archive and checksum naming rules from the original build.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.source.outputs.sha }}
+          persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
           github-token: ${{ github.token }}

@@ -67,7 +67,24 @@ def test_each_version_source_is_checked(release, tmp_path, file):
 
 
 def test_valid_assets_and_checksums_pass(release, assets):
+    cpu = f"funasr-subtitle-{TAG}-cpu-win-x64.zip"
+    cuda = f"funasr-subtitle-{TAG}-cuda-win-x64"
+    expected = {
+        "cpu": {cpu},
+        "cuda": {f"{cuda}.zip.001", f"{cuda}.zip.002", f"{cuda}-merge.bat"},
+    }
+    for label, names in expected.items():
+        manifest = assets / f"SHA256SUMS-{label}.txt"
+        lines = manifest.read_text(encoding="ascii").splitlines()
+        assert {line.split("  ")[1] for line in lines} == names
     assert len(release.check_assets(assets, "both", version=TAG)) == 6
+
+
+def test_legacy_cpu_name_rejected_in_new_build(release, assets):
+    (assets / f"funasr-subtitle-{TAG}-cpu-win-x64.zip").rename(
+        assets / f"funasr-subtitle-{TAG}-win-x64.zip")
+    with pytest.raises(ValueError):
+        release.check_assets(assets, "both", version=TAG, write=True)
 
 
 @pytest.mark.parametrize("damage", ["missing_volume", "changed_bytes", "mixed_zip", "stale_volume", "extra"])

@@ -4,7 +4,7 @@
   -> bundle pinned ffmpeg + GPLv3 license -> README.txt -> versioned zip.
 
   Two variants (<Ver> defaults to v<__version__> from backend/app/__init__.py):
-    -Variant onnx   (default) funasr-onnx, pure CPU, ~372MB  -> funasr-subtitle-<Ver>-win-x64.zip
+    -Variant onnx   (default) funasr-onnx, pure CPU, ~372MB  -> funasr-subtitle-<Ver>-cpu-win-x64.zip
     -Variant full   full funasr + torch/CUDA, multi-GB       -> funasr-subtitle-<Ver>-cuda-win-x64.zip
 
   ASCII-only on purpose (PS5.1 mojibake on non-ASCII no-BOM .ps1).
@@ -13,7 +13,7 @@
   Usage:
     powershell -ExecutionPolicy Bypass -File packaging\build.ps1
     powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -Variant full
-    powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -Version v0.7.2
+    powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -Version build-local
 #>
 param(
     [ValidateSet("onnx", "full")]
@@ -48,7 +48,7 @@ if ($Variant -eq "full") {
     $Spec     = "funasr-subtitle.spec"
     $DistName = "dist"
     $WorkName = "build"
-    $Stem     = "funasr-subtitle-$Version-win-x64"
+    $Stem     = "funasr-subtitle-$Version-cpu-win-x64"
 }
 $Zip = Join-Path $OutDir "$Stem.zip"
 $Py = Join-Path $Venv "python.exe"

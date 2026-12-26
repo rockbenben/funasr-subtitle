@@ -13,7 +13,7 @@ funasr-subtitle - 本地字幕生成工具 (便携版)
   几乎任意含音轨的音视频都能转 (mp4/mkv/mov/ts/mp3/m4a/wav/flac/opus...)。
 
 两个版本 (界面与操作完全一样, 只差推理后端):
-  - CPU 版 (funasr-subtitle-v<版本>-win-x64.zip): funasr-onnx 纯 CPU, 无需显卡, 最快上手。
+  - CPU 版 (funasr-subtitle-v<版本>-cpu-win-x64.zip): funasr-onnx 纯 CPU, 无需显卡, 最快上手。
   - CUDA 版 (funasr-subtitle-v<版本>-cuda-win-x64.zip): 完整 funasr + torch, 有 N 卡且随包内核
     支持就自动用 GPU, 否则回退 CPU; 额外支持说话人分离 (cam++)。
     随包 CUDA 12.8 构建覆盖 RTX 50 系列, 同时保留部分旧显卡支持; 无需安装 CUDA Toolkit。
