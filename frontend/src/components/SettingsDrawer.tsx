@@ -455,7 +455,7 @@ export default function SettingsDrawer({
               dlError.detail ? (
                 <details className="error-details">
                   <summary>查看详情</summary>
-                  <pre className="mono">{dlError.detail}</pre>
+                  <pre className="mono" tabIndex={0}>{dlError.detail}</pre>
                 </details>
               ) : undefined
             }

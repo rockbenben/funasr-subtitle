@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseDownloadFilename } from "../src/api.ts";
+import { splitFilename } from "../src/format.ts";
 import {
   BATCH_JOBS_KEY,
   LEGACY_LAST_JOB_KEY,
@@ -119,4 +120,11 @@ test("parseDownloadFilename decodes RFC 5987 UTF-8 names and falls back safely",
   assert.equal(parseDownloadFilename('attachment; filename="plain.srt"; filename*=UTF-8\'\'%20%20', "fallback.srt"), "plain.srt");
   assert.equal(parseDownloadFilename("attachment; filename*=UTF-8''%20%20", "fallback.srt"), "fallback.srt");
   assert.equal(parseDownloadFilename(null, "fallback.srt"), "fallback.srt");
+});
+
+test("splitFilename preserves file extension for single-line truncation", () => {
+  assert.deepEqual(splitFilename("conference-2026-part1.mp4"), ["conference-2026-part1", ".mp4"]);
+  assert.deepEqual(splitFilename("archive.tar.mkv"), ["archive.tar", ".mkv"]);
+  assert.deepEqual(splitFilename("麦克风实时收音"), ["麦克风实时收音", ""]);
+  assert.deepEqual(splitFilename(".hidden"), [".hidden", ""]);
 });

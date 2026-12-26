@@ -16,7 +16,7 @@ import {
   triggerBlobDownload,
   updateJobSegments,
 } from "../api";
-import { formatTimestamp } from "../format";
+import { formatTimestamp, splitFilename } from "../format";
 import type { ExportFormat, Job, Segment } from "../types";
 
 const TRANSLATOR_URL = "https://tools.newzone.top/zh/subtitle-translator";
@@ -48,6 +48,8 @@ export default function TranscriptStage({
 }: Props) {
   const { message } = AntApp.useApp();
   const [copied, setCopied] = useState(false);
+  const [copyAnnouncement, setCopyAnnouncement] = useState("");
+  const lastCopyAnnounceRef = useRef("");
   const [exporting, setExporting] = useState(false);
   const [playingIdx, setPlayingIdx] = useState<number | null>(null);
   const [editingIdx, setEditingIdx] = useState<number | null>(null);
@@ -93,6 +95,7 @@ export default function TranscriptStage({
     stopAudio();
     clearCopyTimer();
     setCopied(false);
+    setCopyAnnouncement("");
     setEditingIdx(null);
     setRenamingSpeaker(null);
     if (listRef.current) listRef.current.scrollTop = 0;
@@ -239,20 +242,32 @@ export default function TranscriptStage({
     [exporting, job.filename, job.id, message],
   );
 
+  const announceCopy = useCallback((text: string) => {
+    // 连续重复播报同一文案时追加不可见空格，避免 VoiceOver 忽略重复状态。
+    const next = text === lastCopyAnnounceRef.current ? `${text}\u00A0` : text;
+    lastCopyAnnounceRef.current = next;
+    setCopyAnnouncement(next);
+  }, []);
+
   const copyAll = useCallback(async () => {
     try {
       await navigator.clipboard.writeText(fullText);
       clearCopyTimer();
       setCopied(true);
+      announceCopy(`已复制 ${job.segments.length} 句`);
       copyTimer.current = window.setTimeout(() => {
         copyTimer.current = null;
         setCopied(false);
+        setCopyAnnouncement("");
       }, 2000);
       message.success(`已复制 ${job.segments.length} 句`);
     } catch {
+      announceCopy("复制失败，请重试");
       message.error("复制失败，请重试");
     }
-  }, [clearCopyTimer, fullText, job.segments.length, message]);
+  }, [announceCopy, clearCopyTimer, fullText, job.segments.length, message]);
+
+  const [fileStem, fileExt] = splitFilename(job.filename);
 
   const moreFormats: MenuProps["items"] = [
     { key: "vtt", label: "导出 .vtt（WebVTT 字幕）" },
@@ -274,12 +289,12 @@ export default function TranscriptStage({
       <header className="transcript-toolbar">
         <div className="transcript-meta">
           {embedded ? (
-            <h2 className="transcript-filename" title={job.filename}>
-              {job.filename}
+            <h2 className="transcript-filename filename-truncate" title={job.filename}>
+              <span>{fileStem}</span>{fileExt}
             </h2>
           ) : (
-            <h1 className="transcript-filename" title={job.filename}>
-              {job.filename}
+            <h1 className="transcript-filename filename-truncate" title={job.filename}>
+              <span>{fileStem}</span>{fileExt}
             </h1>
           )}
           <span className="transcript-count">
@@ -322,6 +337,9 @@ export default function TranscriptStage({
           >
             {copied ? "已复制" : "复制"}
           </Button>
+          <span className="visually-hidden" role="status">
+            {copyAnnouncement}
+          </span>
 
           {!embedded && (
             <Button icon={<PlusOutlined />} onClick={onNewTask}>
@@ -341,7 +359,7 @@ export default function TranscriptStage({
               noticeDetail ? (
                 <details className="error-details">
                   <summary>查看详情</summary>
-                  <pre className="mono">{noticeDetail}</pre>
+                  <pre className="mono" tabIndex={0}>{noticeDetail}</pre>
                 </details>
               ) : undefined
             }
@@ -402,7 +420,8 @@ export default function TranscriptStage({
                           onChange={(e) => setSpeakerDraft(e.target.value)}
                           onBlur={() => void commitRenameSpeaker()}
                           onKeyDown={(e) => {
-                            if (e.nativeEvent.isComposing) return;
+                            // 兼容 Safari IME 确认回车（WebKit bug 165004）：同时检测 isComposing 与 keyCode === 229。
+                            if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
                             if (e.key === "Enter") {
                               e.preventDefault();
                               void commitRenameSpeaker();
@@ -438,7 +457,7 @@ export default function TranscriptStage({
                         onChange={(e) => setEditingText(e.target.value)}
                         onBlur={() => void commitEditCue(idx)}
                         onKeyDown={(e) => {
-                          if (e.nativeEvent.isComposing) return;
+                          if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
                           if (e.key === "Enter") {
                             e.preventDefault();
                             void commitEditCue(idx);
@@ -490,7 +509,6 @@ export default function TranscriptStage({
                       <button
                         type="button"
                         className="cue-play-btn"
-                        aria-pressed={playing}
                         aria-label={
                           playing
                             ? `暂停第 ${idx + 1} 句：${seg.text}`

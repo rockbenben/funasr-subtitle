@@ -117,6 +117,33 @@ export default function App() {
   const singleItem = queue.length === 1 ? queue[0] : null;
   const isAppendDrag = isFileBusy || queue.length >= 2;
 
+  useEffect(() => {
+    const base = "funasr-subtitle";
+    if (mode === "live") {
+      if (liveState.kind === "live_active") {
+        document.title =
+          liveState.liveStatus === "recording"
+            ? `正在收音 · ${base}`
+            : `实时字幕 · ${base}`;
+      } else if (liveState.kind === "done") {
+        document.title = `实时字幕结果 · ${base}`;
+      } else {
+        document.title = `实时字幕 · ${base}`;
+      }
+      return;
+    }
+    if (queue.length >= 2) {
+      const doneCount = queue.filter((it) => it.status === "done").length;
+      document.title = `批量转写 (${doneCount}/${queue.length}) · ${base}`;
+      return;
+    }
+    if (singleItem) {
+      document.title = `${singleItem.filename} · ${base}`;
+      return;
+    }
+    document.title = `${base} · 本地转写，离线出字幕`;
+  }, [liveState, mode, queue, singleItem]);
+
   return (
     <div className="app-shell">
       <input
@@ -135,7 +162,7 @@ export default function App() {
       />
 
       {windowDragging && (
-        <div className="window-drag-veil" aria-live="polite">
+        <div className="window-drag-veil">
           <div>{isAppendDrag ? "松开文件，加入转写队列" : "松开文件，立即生成字幕"}</div>
           <span>
             {isAppendDrag
@@ -216,7 +243,7 @@ export default function App() {
                 <Alert
                   type="error"
                   showIcon
-                  message={modelsError}
+                  title={modelsError}
                   action={
                     <Button
                       size="small"
@@ -356,15 +383,15 @@ export default function App() {
                 <div className="focus-filename mono">{liveState.filename}</div>
               )}
               <div className="focus-heading">
-                <h2>转写未能完成</h2>
+                <h1>转写未能完成</h1>
               </div>
-              <span style={{ color: STUDIO.textDim, fontSize: 14, lineHeight: 1.6 }}>
+              <span style={{ color: STUDIO.textDim, fontSize: "0.875rem", lineHeight: 1.6 }}>
                 {liveState.message}
               </span>
               {liveState.detail && (
                 <details className="error-details">
                   <summary>查看详情</summary>
-                  <pre className="mono">{liveState.detail}</pre>
+                  <pre className="mono" tabIndex={0}>{liveState.detail}</pre>
                 </details>
               )}
               <Flex gap={10} wrap>
@@ -378,7 +405,7 @@ export default function App() {
             {liveModel && !liveModel.downloaded ? (
               <section className="focus-panel">
                 <div className="focus-heading">
-                  <h2>先下载中文实时模型</h2>
+                  <h1>先下载中文实时模型</h1>
                   <span className="drawer-hint mono">约 {formatSize(liveModel.size_mb)}</span>
                 </div>
                 <span className="drawer-hint">
@@ -398,12 +425,12 @@ export default function App() {
                   <Alert
                     type="error"
                     showIcon
-                    message={liveDl.error}
+                    title={liveDl.error}
                     description={
                       liveDl.errorDetail ? (
                         <details className="error-details">
                           <summary>查看详情</summary>
-                          <pre className="mono">{liveDl.errorDetail}</pre>
+                          <pre className="mono" tabIndex={0}>{liveDl.errorDetail}</pre>
                         </details>
                       ) : undefined
                     }
@@ -423,6 +450,7 @@ export default function App() {
               </section>
             ) : (
               <>
+                <h1 className="visually-hidden">实时字幕</h1>
                 <div className="live-launch-grid">
                   <button
                     type="button"

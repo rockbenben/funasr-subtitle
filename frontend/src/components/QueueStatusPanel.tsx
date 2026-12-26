@@ -1,6 +1,7 @@
 import { Button, Flex, Progress } from "antd";
 import { ReloadOutlined } from "@ant-design/icons";
 import { waitingAheadCount, type QueueItem } from "../batch";
+import { splitFilename } from "../format";
 import { STAGE_LABELS } from "../labels";
 import { STUDIO } from "../theme";
 import type { Stage } from "../types";
@@ -39,17 +40,19 @@ export default function QueueStatusPanel({
 }: Props) {
   const panelClass = `focus-panel${flat ? " is-flat" : ""}`;
   const isBatch = flat;
+  const Heading = isBatch ? "h2" : "h1";
+  const [fileStem, fileExt] = splitFilename(item.filename);
 
   if (modelDl.active && item.status === "waiting") {
     return (
       <section className={panelClass}>
-        <div className="focus-filename mono" title={item.filename}>
-          {item.filename}
+        <div className="focus-filename filename-truncate mono" title={item.filename}>
+          <span>{fileStem}</span>{fileExt}
         </div>
         <div className="focus-heading">
-          <h2 aria-live="polite" aria-atomic="true">
+          <Heading aria-live="polite" aria-atomic="true">
             首次下载模型 · {modelDl.modelName}
-          </h2>
+          </Heading>
           <span className="focus-percent mono">{Math.round(modelDl.percent)}%</span>
         </div>
         <Progress
@@ -76,14 +79,14 @@ export default function QueueStatusPanel({
     return (
       <section className={panelClass} role="alert">
         {item.filename && (
-          <div className="focus-filename mono" title={item.filename}>
-            {item.filename}
+          <div className="focus-filename filename-truncate mono" title={item.filename}>
+            <span>{fileStem}</span>{fileExt}
           </div>
         )}
         <div className="focus-heading">
-          <h2>{isCancelled ? "已取消转写" : "转写未能完成"}</h2>
+          <Heading>{isCancelled ? "已取消转写" : "转写未能完成"}</Heading>
         </div>
-        <span style={{ color: STUDIO.textDim, fontSize: 14, lineHeight: 1.6 }}>
+        <span style={{ color: STUDIO.textDim, fontSize: "0.875rem", lineHeight: 1.6 }}>
           {isCancelled
             ? isBatch
               ? "该文件已取消，可以重新加入队列或移出列表。"
@@ -93,7 +96,7 @@ export default function QueueStatusPanel({
         {item.errorDetail && (
           <details className="error-details">
             <summary>查看详情</summary>
-            <pre className="mono">{item.errorDetail}</pre>
+            <pre className="mono" tabIndex={0}>{item.errorDetail}</pre>
           </details>
         )}
         <Flex gap={10} wrap>
@@ -121,11 +124,11 @@ export default function QueueStatusPanel({
     const ahead = waitingAheadCount(queue, item.uid);
     return (
       <section className={panelClass}>
-        <div className="focus-filename mono" title={item.filename}>
-          {item.filename}
+        <div className="focus-filename filename-truncate mono" title={item.filename}>
+          <span>{fileStem}</span>{fileExt}
         </div>
         <div className="focus-heading">
-          <h2>排队等待中</h2>
+          <Heading>排队等待中</Heading>
         </div>
         <span className="drawer-hint">
           {ahead > 0
@@ -150,17 +153,17 @@ export default function QueueStatusPanel({
 
   return (
     <section className={panelClass}>
-      <div className="focus-filename mono" title={item.filename}>
-        {item.filename}
+      <div className="focus-filename filename-truncate mono" title={item.filename}>
+        <span>{fileStem}</span>{fileExt}
       </div>
       <div className="focus-heading">
-        <h2 aria-live="polite" aria-atomic="true">
+        <Heading aria-live="polite" aria-atomic="true">
           {item.status === "uploading"
             ? "准备文件"
             : item.stage
               ? STAGE_LABELS[item.stage]
               : "准备中"}
-        </h2>
+        </Heading>
         <span className="focus-percent mono">{Math.round(item.percent)}%</span>
       </div>
       <Progress

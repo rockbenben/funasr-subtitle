@@ -52,6 +52,7 @@ export default function LiveCaptions({ segments, status, active, stopping, onSto
   const [error, setError] = useState<{ message: string; detail: string } | null>(null);
   const requested = useRef(false);
   const titleId = useId();
+  const historyId = useId();
   const windowRef = useRef<CaptionWindow | null>(null);
   const mounted = useRef(true);
   const openingRef = useRef(false);
@@ -140,9 +141,9 @@ export default function LiveCaptions({ segments, status, active, stopping, onSto
       <div className="live-theater-wrap">
         <section className="live-captions" aria-labelledby={titleId}>
           <header className="live-caption-header">
-            <span id={titleId} className={`caption-status${active ? " is-recording" : ""}`}>
+            <h1 id={titleId} className={`caption-status${active ? " is-recording" : ""}`}>
               {status}
-            </span>
+            </h1>
             <div className="caption-actions">
               <button
                 type="button"
@@ -174,6 +175,8 @@ export default function LiveCaptions({ segments, status, active, stopping, onSto
               <button
                 type="button"
                 className="footer-link-btn"
+                aria-expanded={historyOpen}
+                aria-controls={historyId}
                 onClick={() => setHistoryOpen((v) => !v)}
               >
                 {historyOpen ? "收起完整记录" : `展开完整记录 (${segments.length} 句)`}
@@ -182,7 +185,7 @@ export default function LiveCaptions({ segments, status, active, stopping, onSto
           </footer>
 
           {historyOpen && segments.length > 0 && (
-            <div className="live-history-panel" ref={historyRef}>
+            <div id={historyId} className="live-history-panel" ref={historyRef}>
               {segments.map((seg, idx) => (
                 <div className="live-history-item" key={`${seg.start_ms}-${idx}`}>
                   <span className="ts">{formatTimestamp(seg.start_ms)}</span>
@@ -197,7 +200,7 @@ export default function LiveCaptions({ segments, status, active, stopping, onSto
               <p>{error.message}</p>
               <details>
                 <summary>查看详情</summary>
-                <pre>{error.detail}</pre>
+                <pre tabIndex={0}>{error.detail}</pre>
               </details>
             </div>
           )}

@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type CSSProperties } from "react";
 import {
   Button,
   Dropdown,
@@ -25,6 +25,7 @@ import {
   summarizeQueue,
   type QueueItem,
 } from "../batch";
+import { splitFilename } from "../format";
 import { STAGE_LABELS } from "../labels";
 import type { ExportFormat, Job } from "../types";
 import QueueStatusPanel, { type ModelDownloadBanner } from "./QueueStatusPanel";
@@ -211,9 +212,12 @@ export default function BatchStage({
           <div className="batch-progress-rail" aria-hidden="true">
             <div
               className="batch-progress-fill"
-              style={{
-                width: `${modelDl.active ? Math.round(modelDl.percent) : summary.overallPercent}%`,
-              }}
+              style={
+                {
+                  "--progress":
+                    (modelDl.active ? Math.round(modelDl.percent) : summary.overallPercent) / 100,
+                } as CSSProperties
+              }
             />
           </div>
         )}
@@ -228,6 +232,7 @@ export default function BatchStage({
               const canRetry =
                 (item.status === "error" || item.status === "cancelled") &&
                 Boolean(item.file);
+              const [stem, ext] = splitFilename(item.filename);
 
               return (
                 <div
@@ -244,8 +249,8 @@ export default function BatchStage({
                       {renderStatusIcon(item)}
                     </span>
                     <span className="queue-item-info">
-                      <span className="queue-item-name" title={item.filename}>
-                        {item.filename}
+                      <span className="queue-item-name filename-truncate" title={item.filename}>
+                        <span>{stem}</span>{ext}
                       </span>
                       <span className="queue-item-sub mono">
                         {itemSubStatus(item, modelDl.active)}
@@ -254,7 +259,7 @@ export default function BatchStage({
                         <span className="queue-mini-bar" aria-hidden="true">
                           <span
                             className="queue-mini-fill"
-                            style={{ width: `${Math.round(item.percent)}%` }}
+                            style={{ "--progress": Math.round(item.percent) / 100 } as CSSProperties}
                           />
                         </span>
                       )}

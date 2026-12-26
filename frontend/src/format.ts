@@ -1,5 +1,5 @@
 import type { Language, ModelInfo } from "./types";
-import { LANGUAGE_OPTIONS } from "./labels";
+import { LANGUAGE_OPTIONS } from "./labels.ts";
 
 export function formatSize(mb: number): string {
   return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`;
@@ -25,4 +25,10 @@ export function shortModelName(model: ModelInfo | undefined): string {
 
 export function languageLabel(lang: Language): string {
   return LANGUAGE_OPTIONS.find((o) => o.value === lang)?.label ?? lang;
+}
+
+/** 拆分主文件名与扩展名，用于单行截断时保留后缀可见。 */
+export function splitFilename(filename: string): [stem: string, ext: string] {
+  const m = /^(.+)(\.[a-zA-Z0-9]{1,8})$/.exec(filename);
+  return m ? [m[1], m[2]] : [filename, ""];
 }
