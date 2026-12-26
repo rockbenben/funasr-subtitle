@@ -46,6 +46,7 @@ interface Props {
   onCancelAll: () => void;
   onClearAll: () => void;
   onOpenSettings: () => void;
+  onJobUpdated: (job: Job) => void;
   paramSummaryForJob: (job: Job) => string;
 }
 
@@ -102,6 +103,7 @@ export default function BatchStage({
   onCancelAll,
   onClearAll,
   onOpenSettings,
+  onJobUpdated,
   paramSummaryForJob,
 }: Props) {
   const summary = useMemo(() => summarizeQueue(queue), [queue]);
@@ -316,6 +318,7 @@ export default function BatchStage({
               notice={selected.notice}
               noticeDetail={selected.noticeDetail}
               paramSummary={paramSummaryForJob(selected.job)}
+              onJobUpdated={onJobUpdated}
               onOpenSettings={onOpenSettings}
               onNewTask={onAddFiles}
             />

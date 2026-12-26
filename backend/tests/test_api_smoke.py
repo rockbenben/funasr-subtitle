@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
-from app.schemas import Job, JobStatus, Segment
+from app.schemas import Job, JobStatus, Segment, Word
 
 
 @pytest.fixture()
@@ -287,3 +287,105 @@ def test_model_download_retry_resets_stale_error_for_ws(client, monkeypatch):
         release.set()
         ev = ws.receive_json()
         assert ev == {"type": "done"}
+
+
+def test_patch_segments_edits_text_clears_words_and_updates_exports(client):
+    """编辑字幕后，查询、单文件导出和批量导出都应使用新内容，且改过文本的句清掉过期 words。"""
+    mgr = client.app.state.jobs
+    mgr.jobs["ed1"] = Job(
+        id="ed1",
+        filename="demo.mp4",
+        status=JobStatus.done,
+        segments=[
+            Segment(
+                start_ms=0, end_ms=1000, text="旧文本", speaker="spk0",
+                words=[Word(text="旧", start_ms=0, end_ms=500)],
+            ),
+            Segment(
+                start_ms=1000, end_ms=2000, text="未改动", speaker="spk1",
+                words=[Word(text="未", start_ms=1000, end_ms=1500)],
+            ),
+        ],
+    )
+
+    r = client.patch(
+        "/api/jobs/ed1/segments",
+        json={"edits": [{"index": 0, "text": "  新文本  "}]},
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert body["segments"][0]["text"] == "新文本"
+    assert body["segments"][0]["words"] is None
+    assert body["segments"][1]["text"] == "未改动"
+    assert body["segments"][1]["words"] == [{"text": "未", "start_ms": 1000, "end_ms": 1500}]
+
+    # GET 刷新恢复与单/批量导出均一致
+    assert client.get("/api/jobs/ed1").json()["segments"][0]["text"] == "新文本"
+    srt = client.get("/api/jobs/ed1/export", params={"format": "srt"})
+    assert srt.status_code == 200 and "新文本" in srt.text and "旧文本" not in srt.text
+
+    batch = client.post("/api/jobs/export-batch", json={"job_ids": ["ed1"], "format": "txt"})
+    assert batch.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(batch.content)) as zf:
+        txt = zf.read("demo.txt").decode("utf-8")
+        assert "新文本" in txt and "旧文本" not in txt
+
+
+def test_patch_segments_renames_speakers_globally_and_preserves_words(client):
+    """说话人批量改名应全局替换（含互换），并保留未改动文本的逐字时间戳。"""
+    mgr = client.app.state.jobs
+    mgr.jobs["spk"] = Job(
+        id="spk",
+        filename="interview.wav",
+        status=JobStatus.done,
+        segments=[
+            Segment(
+                start_ms=0, end_ms=1000, text="大家好", speaker="spk0",
+                words=[Word(text="大", start_ms=0, end_ms=300)],
+            ),
+            Segment(start_ms=1000, end_ms=2000, text="欢迎收听", speaker="spk1"),
+            Segment(start_ms=2000, end_ms=3000, text="今天聊什么", speaker="spk0"),
+        ],
+    )
+
+    r = client.patch(
+        "/api/jobs/spk/segments",
+        json={"speaker_renames": {"spk0": "主持人", "spk1": "嘉宾"}},
+    )
+    assert r.status_code == 200
+    segs = r.json()["segments"]
+    assert [s["speaker"] for s in segs] == ["主持人", "嘉宾", "主持人"]
+    assert segs[0]["words"] == [{"text": "大", "start_ms": 0, "end_ms": 300}]
+
+    srt = client.get("/api/jobs/spk/export", params={"format": "srt"})
+    assert "[主持人] 大家好" in srt.text
+    assert "[嘉宾] 欢迎收听" in srt.text
+
+
+def test_patch_segments_validation_and_atomicity(client):
+    mgr = client.app.state.jobs
+    mgr.jobs["running"] = Job(
+        id="running", filename="a.wav", status=JobStatus.asr,
+        segments=[Segment(start_ms=0, end_ms=500, text="原句")],
+    )
+    mgr.jobs["done1"] = Job(
+        id="done1", filename="b.wav", status=JobStatus.done,
+        segments=[Segment(start_ms=0, end_ms=500, text="原句")],
+    )
+
+    assert client.patch("/api/jobs/missing/segments", json={"edits": []}).status_code == 404
+
+    r = client.patch("/api/jobs/running/segments", json={"edits": [{"index": 0, "text": "改"}]})
+    assert r.status_code == 409 and r.json()["error"]["code"] == "not_ready"
+
+    # 第一条合法、第二条越界 -> 原子拒绝，第一条也不能被改写
+    r = client.patch(
+        "/api/jobs/done1/segments",
+        json={"edits": [{"index": 0, "text": "改"}, {"index": 9, "text": "越界"}]},
+    )
+    assert r.status_code == 400 and r.json()["error"]["code"] == "bad_index"
+    assert mgr.jobs["done1"].segments[0].text == "原句"
+
+    r = client.patch("/api/jobs/done1/segments", json={"edits": [{"index": 0, "text": "   "}]})
+    assert r.status_code == 400 and r.json()["error"]["code"] == "empty_text"
+    assert mgr.jobs["done1"].segments[0].text == "原句"

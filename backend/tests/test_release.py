@@ -25,17 +25,21 @@ def release():
 def assets(tmp_path, release):
     data = io.BytesIO()
     with zipfile.ZipFile(data, "w") as archive:
-        for name in ("funasr-subtitle.exe", "README.txt", "ffmpeg/ffmpeg.exe", "ffmpeg/ffprobe.exe"):
+        for name in (
+            "funasr-subtitle.exe", "README.txt",
+            "ffmpeg/ffmpeg.exe", "ffmpeg/ffprobe.exe",
+            "ffmpeg/COPYING.GPLv3.txt", "ffmpeg/README-LICENSE.txt",
+        ):
             archive.writestr(f"funasr-subtitle/{name}", b"fixture")
     raw = data.getvalue()
-    (tmp_path / f"{release.STEMS['onnx']}.zip").write_bytes(raw)
-    stem = release.STEMS["full"]
+    (tmp_path / f"{release.stem_for('onnx', TAG)}.zip").write_bytes(raw)
+    stem = release.stem_for("full", TAG)
     midpoint = len(raw) // 2
     for number, chunk in enumerate((raw[:midpoint], raw[midpoint:]), 1):
         (tmp_path / f"{stem}.zip.{number:03d}").write_bytes(chunk)
     (tmp_path / f"{stem}-merge.bat").write_text(
         f'copy /b "{stem}.zip.001"+"{stem}.zip.002" "{stem}.zip"', encoding="ascii")
-    release.check_assets(tmp_path, "both", write=True)
+    release.check_assets(tmp_path, "both", version=TAG, write=True)
     return tmp_path
 
 
@@ -63,12 +67,12 @@ def test_each_version_source_is_checked(release, tmp_path, file):
 
 
 def test_valid_assets_and_checksums_pass(release, assets):
-    assert len(release.check_assets(assets, "both")) == 6
+    assert len(release.check_assets(assets, "both", version=TAG)) == 6
 
 
 @pytest.mark.parametrize("damage", ["missing_volume", "changed_bytes", "mixed_zip", "stale_volume", "extra"])
 def test_damaged_assets_fail(release, assets, damage):
-    stem = release.STEMS["full"]
+    stem = release.stem_for("full", TAG)
     if damage == "missing_volume":
         (assets / f"{stem}.zip.001").unlink()
     elif damage == "changed_bytes":
@@ -80,19 +84,29 @@ def test_damaged_assets_fail(release, assets, damage):
     else:
         (assets / "unexpected.exe").write_bytes(b"stale")
     with pytest.raises(ValueError):
-        release.check_assets(assets, "both")
+        release.check_assets(assets, "both", version=TAG)
 
 
 def test_corrupt_zip_cannot_get_a_checksum_manifest(release, assets):
-    (assets / f"{release.STEMS['onnx']}.zip").write_bytes(b"not a ZIP")
+    (assets / f"{release.stem_for('onnx', TAG)}.zip").write_bytes(b"not a ZIP")
     with pytest.raises(zipfile.BadZipFile):
-        release.check_assets(assets, "onnx", write=True)
+        release.check_assets(assets, "onnx", version=TAG, write=True)
+
+
+def test_archive_missing_ffmpeg_license_fails(release, tmp_path):
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w") as archive:
+        for name in ("funasr-subtitle.exe", "README.txt", "ffmpeg/ffmpeg.exe", "ffmpeg/ffprobe.exe"):
+            archive.writestr(f"funasr-subtitle/{name}", b"fixture")
+    (tmp_path / f"{release.stem_for('onnx', TAG)}.zip").write_bytes(data.getvalue())
+    with pytest.raises(ValueError, match="incomplete or corrupt"):
+        release.check_assets(tmp_path, "onnx", version=TAG, write=True)
 
 
 def _remote_assets(release, assets):
     return [{"name": path.name, "size": path.stat().st_size, "state": "uploaded",
              "digest": f"sha256:{release.digest(path)}"}
-            for path in release.check_assets(assets, "both")]
+            for path in release.check_assets(assets, "both", version=TAG)]
 
 
 @pytest.mark.parametrize("failure", [None, "missing_asset", "wrong_digest", "tag_moved", "unmanaged_draft"])

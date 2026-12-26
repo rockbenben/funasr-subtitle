@@ -17,6 +17,7 @@ backend/dist/
 backend/build-full/
 backend/dist-full/
 packaging/out/
+packaging/.cache/
 funasr-subtitle/
 *.zip
 

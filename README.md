@@ -34,25 +34,25 @@
 - ⏸️ **按停顿断句（可选）** — 在参数抽屉里设置「按停顿断句」（提供 `300ms` / `500ms` 预设或自定义毫秒数）后，说话停顿超过该长度的位置会被优先选作断行点：一句话说完一停，正好断成两行，而不是按字数硬切在 `10+2` 这种位置。默认 `0`（不启用）。实现用的是**上游 VAD 的静音阈值**，所有模型/后端一视同仁；代价是断成两段后每段单独转写、单独加标点，段末的逗号可能变成句号。
 - 🔢 **数字规范化可选** — 「数字转阿拉伯数字」默认开着：说话里的「二零二五年」写成 `2025年`、「十五台」写成 `15台`；带量词的（「三个苹果」）不动。关掉就保留中文数字原样。
 - 🔤 **标点模式可选** — `自动`（默认：中文等自带标点的语言加句末标点；**英文按停顿切、不强加**——英文模型标点常不准，错位句号会把一句切碎）/ `加标点` / `不加标点`。
-- 📝 **试听与多格式导出** — 转写完成后可点击任意一句当场试听片段；一键导出 `.srt`，下拉菜单支持 `.vtt` / `.txt` / `.json`，或一键「复制」。拿得到逐字时间戳的模型，JSON 里会带每个字的起止毫秒（`words`），可以直接拿去做卡拉OK / 逐词高亮；拿不到的路径不带这个字段（见「已知局限」）。
+- 📝 **试听、微调与多格式导出** — 转写完成后可点击任意一句当场试听片段；双击字幕文字或点行尾编辑图标可直接修改错别字，点击说话人标签（如 `spk0`）可整段批量改名，改完直接带入导出与批量打包。一键导出 `.srt`，下拉菜单支持 `.vtt` / `.txt` / `.json`，或一键「复制」。拿得到逐字时间戳的模型，JSON 里会带每个字的起止毫秒（`words`），可以直接拿去做卡拉OK / 逐词高亮；拿不到的路径不带这个字段（见「已知局限」）。
 - 👥 **说话人分离（可选）** — 用 cam++ 标注每段说话人，导出含 `[spk0]`/`[spk1]`…；**仅完整版 + Paraformer 模型**可用（完整版有 N 卡且随包内核支持就自动用 GPU，否则回退 CPU）；onnx 版与 SenseVoice 不支持。在完整版参数抽屉里打开此开关会自动切换到 Paraformer-zh；cam++ 不在首启下载清单里，首次启用转写时现下。
 
 ## 📦 下载
 
-**不确定选哪个？下 `funasr-subtitle-win-x64.zip`（CPU 包，约 372 MB），绝大多数人够用。**
+**不确定选哪个？下 `funasr-subtitle-v<版本>-win-x64.zip`（CPU 包，约 372 MB），绝大多数人够用。**
 
 前往 **[Releases](https://github.com/rockbenben/funasr-subtitle/releases/latest)** 下载 Windows x64 便携包，解压 → 双击 `funasr-subtitle.exe` → 浏览器里用。两份**界面与操作完全一样**，差的是推理后端（连模型都是两套：CPU 包用 onnx 权重，完整版用 pt 权重）：
 
 | 包 | 大小 | 后端 | 适用 |
 | --- | --- | --- | --- |
-| **funasr-subtitle-win-x64.zip** | ~372 MB | funasr-onnx · 纯 CPU | 绝大多数人首选（RTF ≈ 0.1，无需显卡） |
-| **funasr-subtitle-cuda-win-x64.zip** | 数 GB | 完整 funasr · torch | 有 N 卡且随包内核支持就自动 GPU 加速，否则回退 CPU；要说话人分离 / Paraformer 高精度 / 大模型 |
+| **funasr-subtitle-v\<版本\>-win-x64.zip** | ~372 MB | funasr-onnx · 纯 CPU | 绝大多数人首选（RTF ≈ 0.1，无需显卡） |
+| **funasr-subtitle-v\<版本\>-cuda-win-x64.zip** | 数 GB | 完整 funasr · torch | 有 N 卡且随包内核支持就自动 GPU 加速，否则回退 CPU；要说话人分离 / Paraformer 高精度 / 大模型 |
 
 > [!NOTE]
 > 首次运行需联网下载模型（CPU 包默认 SenseVoice ≈ 235 MB；完整版用 pt 模型，SenseVoice ≈ 0.9 GB，Paraformer-zh ≈ 2.1 GB），之后离线可用。程序未签名，SmartScreen 提示时点「更多信息」→「仍要运行」。
 
 > [!IMPORTANT]
-> **CUDA 包超过 GitHub 单文件 2 GB 上限**，所以拆成多个分卷：下载该版本的全部 `…cuda-win-x64.zip.001`、`.002`、……放同一目录，双击随附的 `funasr-subtitle-cuda-win-x64-merge.bat` 合并出完整 zip，再解压。CPU 包无需此步。
+> **CUDA 包超过 GitHub 单文件 2 GB 上限**，所以拆成多个分卷：下载该版本的全部 `funasr-subtitle-v<版本>-cuda-win-x64.zip.001`、`.002`、……放同一目录，双击随附的同名 `…-cuda-win-x64-merge.bat` 合并出完整 zip，再解压。CPU 包无需此步。
 
 ## 🚀 使用
 
@@ -60,7 +60,7 @@
 
 1. **拖入即转写（支持多文件排队，首启自动下模型）。** 把单个或多个 mp4 / mkv / mp3 / wav 拖进页面任意位置（或点中央画布选文件），立即按顺序开始转写；转写期间也可继续拖入追加到队列。首次使用还没下模型时，页面会自动联网下载默认模型并显示下载进度，下完直接开始转写；之后完全离线。默认模型 CPU 包约 235 MB（完整版约 0.9–2.1 GB）。
 2. **调参（可选）。** 语言默认「自动」，模型用默认的就行；需要改语言、换模型、填热词、调每行字数、按停顿断句、改标点或区分说话人时，点底部「调整参数」或右上角参数图标打开抽屉，支持修改后一键重新转写，参数会自动记住。
-3. **试听与导出：点「导出 .srt」或「批量导出」。** 转写完成后自动进入字幕工作台，点击任意一句可试听对应片段；单文件点「导出 .srt」直接下载同名文件（`a.mp4` → `a.srt`），多文件队列可点「批量导出 .srt」一键打包下载 ZIP，下拉菜单同样支持 `.vtt` / `.txt` / `.json`，单文件也可一键「复制」。
+3. **试听、校对与导出：点「导出 .srt」或「批量导出」。** 转写完成后自动进入字幕工作台，点击任意一句可试听对应片段，双击字幕或点编辑按钮可原地改字，点击说话人标签可全局改名；单文件点「导出 .srt」直接下载同名文件（`a.mp4` → `a.srt`），多文件队列可点「批量导出 .srt」一键打包下载 ZIP，下拉菜单同样支持 `.vtt` / `.txt` / `.json`，单文件也可一键「复制」。
 4. **退出：** 点页面右上角电源图标（停止本地服务），或右键右下角托盘图标退出。退出会清掉当前字幕，**先导出再退**。
 
 ### 🎙️ 实时转写
@@ -149,13 +149,14 @@ npm run test:live      # AudioWorklet 分块 / 字幕小窗合同测试（node -
 **打包便携包**（两种变体）：
 
 ```powershell
-# 默认变体：funasr-onnx 纯 CPU，~372 MB → funasr-subtitle-win-x64.zip
+# 默认变体：funasr-onnx 纯 CPU，~372 MB → funasr-subtitle-v<版本>-win-x64.zip
 #   ⚠️ build.ps1 不会替你装依赖，它直接用现成的 backend\.venv 冻结。
 #      ONNX 推理栈已拆到 [onnx] extra，所以这个 venv 必须是用
 #      `pip install -e "backend[onnx]"` 装出来的（漏装会导致包体缺 funasr-onnx）。
+#      FFmpeg 会在打包时自动下载锁定版本（gyan.dev Essentials 9.0.2）并校验 SHA-256。
 powershell -ExecutionPolicy Bypass -File packaging\build.ps1
 
-# 完整变体：完整 funasr + torch/CUDA 真显卡加速，多 GB → funasr-subtitle-cuda-win-x64.zip
+# 完整变体：完整 funasr + torch/CUDA 真显卡加速，多 GB → funasr-subtitle-v<版本>-cuda-win-x64.zip
 py -3.11 -m venv backend\.venv-full
 backend\.venv-full\Scripts\python -m pip install -r backend\requirements-cuda.txt
 backend\.venv-full\Scripts\python -m pip install -r backend\requirements-full.txt
@@ -205,7 +206,7 @@ CI 在 Windows 隔离环境中调用同一个 `packaging/build.ps1`，检查依�
 | --- | --- |
 | [FunASR](https://github.com/modelscope/FunASR) / funasr-onnx | MIT（© 2025 FunASR） |
 | 预训练模型（SenseVoice / Paraformer / FSMN-VAD / CT-Punc） | 各自 **Model License**，见对应 [ModelScope](https://modelscope.cn) 模型页 |
-| 捆绑的 `ffmpeg.exe` | 取决于其构建版本（GPL / LGPL），见所用 ffmpeg 构建的 License |
+| 捆绑的 `ffmpeg.exe` / `ffprobe.exe` | **GPLv3**（gyan.dev FFmpeg 9.0.2 Essentials，随包附带 `ffmpeg/COPYING.GPLv3.txt` 与 `ffmpeg/README-LICENSE.txt`，独立子进程调用属单纯聚合） |
 
 ## 关于 365 开源计划
 

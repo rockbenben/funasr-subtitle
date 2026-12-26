@@ -122,6 +122,30 @@ export function getJob(jobId: string): Promise<Job> {
   return getJson<Job>(`/api/jobs/${encodeURIComponent(jobId)}`);
 }
 
+export interface SegmentPatch {
+  index: number;
+  text?: string;
+  speaker?: string;
+}
+
+export interface UpdateSegmentsPayload {
+  edits?: SegmentPatch[];
+  speaker_renames?: Record<string, string>;
+}
+
+export async function updateJobSegments(
+  jobId: string,
+  payload: UpdateSegmentsPayload,
+): Promise<Job> {
+  const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}/segments`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json() as Promise<Job>;
+}
+
 export function cancelJob(jobId: string): Promise<{ ok: boolean }> {
   return postJson<{ ok: boolean }>(`/api/jobs/${encodeURIComponent(jobId)}/cancel`);
 }

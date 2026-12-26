@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   Alert,
   App as AntApp,
@@ -11,7 +11,6 @@ import {
   Segmented,
   Switch,
   Tag,
-  Tooltip,
 } from "antd";
 import { CheckOutlined, CloudDownloadOutlined, RightOutlined } from "@ant-design/icons";
 import { downloadModel, subscribeModelDownload, SubtitleApiError, type WsHandle } from "../api";
@@ -111,6 +110,19 @@ export default function SettingsDrawer({
   onModelsChanged,
 }: Props) {
   const { message } = AntApp.useApp();
+  const idPrefix = useId();
+  const langLabelId = `${idPrefix}-lang`;
+  const modelRadioName = `${idPrefix}-model`;
+  const hotwordsId = `${idPrefix}-hotwords`;
+  const diarId = `${idPrefix}-diar`;
+  const diarHintId = `${idPrefix}-diar-hint`;
+  const maxCharsId = `${idPrefix}-max-chars`;
+  const maxCharsHintId = `${idPrefix}-max-chars-hint`;
+  const puncLabelId = `${idPrefix}-punc`;
+  const pauseMsId = `${idPrefix}-pause-ms`;
+  const pauseHintId = `${idPrefix}-pause-hint`;
+  const itnId = `${idPrefix}-itn`;
+  const itnHintId = `${idPrefix}-itn-hint`;
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [dlPercent, setDlPercent] = useState(0);
   const [dlDetail, setDlDetail] = useState("");
@@ -268,10 +280,11 @@ export default function SettingsDrawer({
     >
       {mode === "file" && (
         <div className="drawer-section">
-          <span className="drawer-label">语言</span>
+          <span id={langLabelId} className="drawer-label">语言</span>
           <Segmented
             block
             size="small"
+            aria-labelledby={langLabelId}
             disabled={running}
             value={prefs.language}
             onChange={(v) => onChangePrefs({ language: v as Language })}
@@ -281,88 +294,157 @@ export default function SettingsDrawer({
       )}
 
       <div className="drawer-section">
-        <span className="drawer-label">{mode === "file" ? "识别模型" : "中文实时模型"}</span>
-        <div className="model-list">
-          {visibleModels.map((model) => {
-            const selected = mode === "live" || model.id === activeFileModelId;
-            const supportsHotwords = /contextual/.test(model.id);
-            const isDownloading = downloadingId === model.id;
-            return (
-              <div
-                key={model.id}
-                role="radio"
-                aria-checked={selected}
-                tabIndex={0}
-                className={`model-option${selected ? " is-selected" : ""}`}
-                onClick={() => {
-                  if (mode === "file") selectFileModel(model);
-                }}
-                onKeyDown={(e) => {
-                  if (mode === "file" && (e.key === "Enter" || e.key === " ")) {
-                    e.preventDefault();
-                    selectFileModel(model);
-                  }
-                }}
-              >
-                <div className="model-option-head">
-                  <span className="model-option-name">{model.name}</span>
-                  {selected && <CheckOutlined style={{ color: STUDIO.accent, fontSize: 13 }} />}
-                </div>
-                <div className="model-option-meta">
-                  <span>约 {formatSize(model.size_mb)}</span>
-                  {model.downloaded ? (
-                    <Tag color="default" style={{ margin: 0, fontSize: 11 }}>
-                      已就绪
-                    </Tag>
-                  ) : (
-                    <Button
-                      size="small"
-                      type="text"
-                      icon={<CloudDownloadOutlined />}
-                      loading={isDownloading}
-                      disabled={Boolean(downloadingId) && !isDownloading}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void startDownload(model.id);
-                      }}
-                      style={{ color: STUDIO.accent, paddingInline: 6 }}
-                    >
-                      {isDownloading ? "下载中" : "提前下载"}
-                    </Button>
-                  )}
-                </div>
+        {mode === "file" ? (
+          <fieldset className="drawer-fieldset">
+            <legend className="drawer-label">识别模型</legend>
+            <div className="model-list">
+              {visibleModels.map((model, idx) => {
+                const selected = model.id === activeFileModelId;
+                const supportsHotwords = /contextual/.test(model.id);
+                const isDownloading = downloadingId === model.id;
+                const radioId = `${idPrefix}-model-${idx}`;
+                return (
+                  <div
+                    key={model.id}
+                    className={`model-option is-selectable${selected ? " is-selected" : ""}`}
+                  >
+                    <input
+                      id={radioId}
+                      type="radio"
+                      name={modelRadioName}
+                      className="model-option-radio"
+                      checked={selected}
+                      disabled={running}
+                      onChange={() => selectFileModel(model)}
+                    />
+                    <div className="model-option-head">
+                      <label htmlFor={radioId} className="model-option-label">
+                        <span className="model-option-name">{model.name}</span>
+                        {selected && (
+                          <CheckOutlined
+                            aria-hidden="true"
+                            style={{ color: STUDIO.accent, fontSize: 13 }}
+                          />
+                        )}
+                      </label>
+                    </div>
+                    <div className="model-option-meta">
+                      <span>约 {formatSize(model.size_mb)}</span>
+                      {model.downloaded ? (
+                        <Tag color="default" style={{ margin: 0, fontSize: 11 }}>
+                          已就绪
+                        </Tag>
+                      ) : (
+                        <span className="model-option-action">
+                          <Button
+                            size="small"
+                            type="text"
+                            icon={<CloudDownloadOutlined />}
+                            loading={isDownloading}
+                            disabled={Boolean(downloadingId) && !isDownloading}
+                            onClick={() => void startDownload(model.id)}
+                            style={{ color: STUDIO.accent, paddingInline: 6 }}
+                          >
+                            {isDownloading ? "下载中" : "提前下载"}
+                          </Button>
+                        </span>
+                      )}
+                    </div>
 
-                {isDownloading && (
-                  <div style={{ marginTop: 8 }}>
-                    <Progress percent={Math.round(dlPercent)} strokeColor={STUDIO.accent} size="small" />
-                    {dlDetail && (
-                      <span className="mono drawer-hint" style={{ fontSize: 11 }}>
-                        {dlDetail}
-                      </span>
+                    {isDownloading && (
+                      <div style={{ marginTop: 8 }}>
+                        <Progress
+                          percent={Math.round(dlPercent)}
+                          strokeColor={STUDIO.accent}
+                          size="small"
+                          aria-label={`下载进度：${model.name}`}
+                        />
+                        {dlDetail && (
+                          <span className="mono drawer-hint" style={{ fontSize: 11 }}>
+                            {dlDetail}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {selected && supportsHotwords && (
+                      <div className="model-hotword-box">
+                        <Flex vertical gap={6}>
+                          <label htmlFor={hotwordsId} className="drawer-label">
+                            热词（空格分隔，可不填）
+                          </label>
+                          <Input
+                            id={hotwordsId}
+                            value={prefs.hotwords}
+                            disabled={running}
+                            placeholder="如：专有名词 人名 产品名"
+                            onChange={(e) => onChangePrefs({ hotwords: e.target.value })}
+                          />
+                        </Flex>
+                      </div>
                     )}
                   </div>
-                )}
-
-                {mode === "file" && selected && supportsHotwords && (
-                  <div
-                    className="model-hotword-box"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <Flex vertical gap={6}>
-                      <span className="drawer-label">热词（空格分隔，可不填）</span>
-                      <Input
-                        value={prefs.hotwords}
-                        disabled={running}
-                        placeholder="如：专有名词 人名 产品名"
-                        onChange={(e) => onChangePrefs({ hotwords: e.target.value })}
+                );
+              })}
+            </div>
+          </fieldset>
+        ) : (
+          <>
+            <span className="drawer-label">中文实时模型</span>
+            <div className="model-list">
+              {visibleModels.map((model) => {
+                const isDownloading = downloadingId === model.id;
+                return (
+                  <div key={model.id} className="model-option is-selected">
+                    <div className="model-option-head">
+                      <span className="model-option-name">{model.name}</span>
+                      <CheckOutlined
+                        aria-hidden="true"
+                        style={{ color: STUDIO.accent, fontSize: 13 }}
                       />
-                    </Flex>
+                    </div>
+                    <div className="model-option-meta">
+                      <span>约 {formatSize(model.size_mb)}</span>
+                      {model.downloaded ? (
+                        <Tag color="default" style={{ margin: 0, fontSize: 11 }}>
+                          已就绪
+                        </Tag>
+                      ) : (
+                        <Button
+                          size="small"
+                          type="text"
+                          icon={<CloudDownloadOutlined />}
+                          loading={isDownloading}
+                          disabled={Boolean(downloadingId) && !isDownloading}
+                          onClick={() => void startDownload(model.id)}
+                          style={{ color: STUDIO.accent, paddingInline: 6 }}
+                        >
+                          {isDownloading ? "下载中" : "提前下载"}
+                        </Button>
+                      )}
+                    </div>
+
+                    {isDownloading && (
+                      <div style={{ marginTop: 8 }}>
+                        <Progress
+                          percent={Math.round(dlPercent)}
+                          strokeColor={STUDIO.accent}
+                          size="small"
+                          aria-label={`下载进度：${model.name}`}
+                        />
+                        {dlDetail && (
+                          <span className="mono drawer-hint" style={{ fontSize: 11 }}>
+                            {dlDetail}
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
+                );
+              })}
+            </div>
+          </>
+        )}
 
         {dlError && (
           <Alert
@@ -385,16 +467,26 @@ export default function SettingsDrawer({
         <div className="drawer-section">
           <div className="drawer-toggle-row">
             <Flex vertical gap={2}>
-              <span style={{ fontSize: 13.5, fontWeight: 500 }}>区分说话人</span>
-              <span className="drawer-hint">在字幕中标注 [spk0]、[spk1]</span>
+              <label htmlFor={diarId} style={{ fontSize: 13.5, fontWeight: 500, cursor: "pointer" }}>
+                区分说话人
+              </label>
+              <span id={diarHintId} className="drawer-hint">
+                在字幕中标注 [spk0]、[spk1]
+              </span>
             </Flex>
             <Switch
+              id={diarId}
+              aria-describedby={diarHintId}
               checked={prefs.diarization}
               disabled={running}
               onChange={toggleDiarization}
             />
           </div>
-          {diarNotice && <span className="drawer-hint" style={{ color: STUDIO.accent }}>{diarNotice}</span>}
+          {diarNotice && (
+            <span className="drawer-hint" role="status" style={{ color: STUDIO.accent }}>
+              {diarNotice}
+            </span>
+          )}
         </div>
       )}
 
@@ -403,15 +495,17 @@ export default function SettingsDrawer({
           <details className="drawer-accordion" open={hasAdvancedChanges}>
             <summary>
               <span>字幕断句与格式{hasAdvancedChanges ? " · 已自定义" : ""}</span>
-              <RightOutlined className="accordion-chevron" />
+              <RightOutlined className="accordion-chevron" aria-hidden="true" />
             </summary>
             <div className="drawer-accordion-body">
               <Flex vertical gap={6}>
                 <Flex justify="space-between" align="center">
-                  <span className="drawer-label">每行最多字数</span>
-                  <span className="drawer-hint">0 = 不限</span>
+                  <label htmlFor={maxCharsId} className="drawer-label">每行最多字数</label>
+                  <span id={maxCharsHintId} className="drawer-hint">0 = 不限</span>
                 </Flex>
                 <InputNumber
+                  id={maxCharsId}
+                  aria-describedby={maxCharsHintId}
                   disabled={running}
                   min={0}
                   max={100}
@@ -422,10 +516,11 @@ export default function SettingsDrawer({
               </Flex>
 
               <Flex vertical gap={6}>
-                <span className="drawer-label">标点模式</span>
+                <span id={puncLabelId} className="drawer-label">标点模式</span>
                 <Segmented
                   block
                   size="small"
+                  aria-labelledby={puncLabelId}
                   disabled={running}
                   value={prefs.punctuation}
                   onChange={(v) => onChangePrefs({ punctuation: v as "auto" | "on" | "off" })}
@@ -439,12 +534,14 @@ export default function SettingsDrawer({
               </Flex>
 
               <Flex vertical gap={6}>
-                <Tooltip title="说话停顿超过该时长优先断行；最小有效值约 150ms，0 表示关闭。">
-                  <span className="drawer-label">按停顿断句（毫秒）</span>
-                </Tooltip>
+                <label htmlFor={pauseMsId} className="drawer-label">按停顿断句（毫秒）</label>
+                <span id={pauseHintId} className="drawer-hint">
+                  说话停顿超过该时长优先断行；最小有效值约 150ms，0 表示关闭。
+                </span>
                 <Segmented
                   block
                   size="small"
+                  aria-label="按停顿断句预设"
                   disabled={running}
                   value={pausePresetValue}
                   onChange={(v) => {
@@ -457,6 +554,8 @@ export default function SettingsDrawer({
                   ]}
                 />
                 <InputNumber
+                  id={pauseMsId}
+                  aria-describedby={pauseHintId}
                   disabled={running}
                   min={0}
                   max={5000}
@@ -469,10 +568,16 @@ export default function SettingsDrawer({
 
               <div className="drawer-toggle-row">
                 <Flex vertical gap={2}>
-                  <span style={{ fontSize: 13 }}>数字转阿拉伯数字</span>
-                  <span className="drawer-hint">「二零二五年」写为 2025年</span>
+                  <label htmlFor={itnId} style={{ fontSize: 13, cursor: "pointer" }}>
+                    数字转阿拉伯数字
+                  </label>
+                  <span id={itnHintId} className="drawer-hint">
+                    「二零二五年」写为 2025年
+                  </span>
                 </Flex>
                 <Switch
+                  id={itnId}
+                  aria-describedby={itnHintId}
                   checked={prefs.itn}
                   disabled={running}
                   onChange={(v) => onChangePrefs({ itn: v })}
@@ -485,10 +590,12 @@ export default function SettingsDrawer({
         <div className="drawer-section">
           <Flex vertical gap={6}>
             <Flex justify="space-between" align="center">
-              <span className="drawer-label">每行最多字数</span>
-              <span className="drawer-hint">0 = 不限</span>
+              <label htmlFor={maxCharsId} className="drawer-label">每行最多字数</label>
+              <span id={maxCharsHintId} className="drawer-hint">0 = 不限</span>
             </Flex>
             <InputNumber
+              id={maxCharsId}
+              aria-describedby={maxCharsHintId}
               disabled={running}
               min={0}
               max={100}

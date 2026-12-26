@@ -6,14 +6,15 @@ funasr-subtitle - 本地字幕生成工具 (便携版)
   3. 直接把音频/视频拖进页面(或点击中央画布选择文件), 即刻开始转写。
      第一次使用若未下载模型, 会自动联网下载默认模型(SenseVoice; CPU 版约 235MB, CUDA 版约 0.9GB)并接着转写,
      之后完全离线可用。
-  4. 完成后自动进入字幕工作台, 点任意一句可试听片段, 点「导出 .srt」直接下载(旁侧下拉菜单支持 .vtt / .txt / .json)。
+  4. 完成后自动进入字幕工作台, 点任意一句可试听片段, 双击文字或点行尾编辑图标可原地修改字幕,
+     点说话人标签可整段批量改名; 点「导出 .srt」直接下载(旁侧下拉菜单支持 .vtt / .txt / .json)。
   5. 需要改语言、换模型、填热词、调每行字数、按停顿断句或区分说话人时, 点底部「调整参数」或右上角参数图标打开抽屉。
   6. 导出的 .srt 可直接导入 subtitle-translator 翻译。
   几乎任意含音轨的音视频都能转 (mp4/mkv/mov/ts/mp3/m4a/wav/flac/opus...)。
 
 两个版本 (界面与操作完全一样, 只差推理后端):
-  - CPU 版 (funasr-subtitle-win-x64.zip): funasr-onnx 纯 CPU, 无需显卡, 最快上手。
-  - CUDA 版 (funasr-subtitle-cuda-win-x64.zip): 完整 funasr + torch, 有 N 卡且随包内核
+  - CPU 版 (funasr-subtitle-v<版本>-win-x64.zip): funasr-onnx 纯 CPU, 无需显卡, 最快上手。
+  - CUDA 版 (funasr-subtitle-v<版本>-cuda-win-x64.zip): 完整 funasr + torch, 有 N 卡且随包内核
     支持就自动用 GPU, 否则回退 CPU; 额外支持说话人分离 (cam++)。
     随包 CUDA 12.8 构建覆盖 RTX 50 系列, 同时保留部分旧显卡支持; 无需安装 CUDA Toolkit。
     请使用适配显卡并支持 CUDA 12.8 的 NVIDIA 驱动; 内核不兼容时仍自动回退 CPU。
@@ -66,4 +67,4 @@ funasr-subtitle - 本地字幕生成工具 (便携版)
 首次运行 SmartScreen 提示"Windows 已保护你的电脑": 点"更多信息" -> "仍要运行"。(程序未签名)
 排障: 启动异常记录在 %LOCALAPPDATA%\funasr-subtitle\startup.log。
 
-许可: 本程序 MIT; FunASR 模型受各自 Model License; 捆绑 ffmpeg.exe(gyan.dev) 受其 License。
+许可: 本程序 MIT; FunASR 模型受各自 Model License; 捆绑的 ffmpeg.exe / ffprobe.exe (gyan.dev Essentials) 采用 GPLv3, 详见 ffmpeg\COPYING.GPLv3.txt 与 ffmpeg\README-LICENSE.txt。

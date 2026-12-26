@@ -42,12 +42,14 @@ export default function QueueStatusPanel({
 
   if (modelDl.active && item.status === "waiting") {
     return (
-      <section className={panelClass} aria-live="polite">
+      <section className={panelClass}>
         <div className="focus-filename mono" title={item.filename}>
           {item.filename}
         </div>
         <div className="focus-heading">
-          <h2>首次下载模型 · {modelDl.modelName}</h2>
+          <h2 aria-live="polite" aria-atomic="true">
+            首次下载模型 · {modelDl.modelName}
+          </h2>
           <span className="focus-percent mono">{Math.round(modelDl.percent)}%</span>
         </div>
         <Progress
@@ -55,6 +57,7 @@ export default function QueueStatusPanel({
           showInfo={false}
           strokeColor={STUDIO.accent}
           status="active"
+          aria-label={`模型下载进度：${modelDl.modelName}`}
         />
         <div className="focus-footer">
           <span className="drawer-hint mono">
@@ -146,12 +149,12 @@ export default function QueueStatusPanel({
       : -1;
 
   return (
-    <section className={panelClass} aria-live="polite">
+    <section className={panelClass}>
       <div className="focus-filename mono" title={item.filename}>
         {item.filename}
       </div>
       <div className="focus-heading">
-        <h2>
+        <h2 aria-live="polite" aria-atomic="true">
           {item.status === "uploading"
             ? "准备文件"
             : item.stage
@@ -165,22 +168,24 @@ export default function QueueStatusPanel({
         showInfo={false}
         strokeColor={{ from: STUDIO.accent, to: STUDIO.accentSoft }}
         status="active"
+        aria-label={`转写进度：${item.filename}`}
       />
-      <div className="pipeline-track" aria-label="转写阶段">
+      <ol className="pipeline-track" role="list" aria-label="转写阶段">
         {STAGE_FLOW.map((step, idx) => {
           const done = activeStageIndex > idx;
           const active = activeStageIndex === idx;
           return (
-            <span
+            <li
               key={step}
               className={`pipeline-step${done ? " is-done" : ""}${active ? " is-active" : ""}`}
+              aria-current={active ? "step" : undefined}
             >
-              <span className="pipeline-dot" />
+              <span className="pipeline-dot" aria-hidden="true" />
               {STAGE_LABELS[step]}
-            </span>
+            </li>
           );
         })}
-      </div>
+      </ol>
       <div className="focus-footer">
         <span className="drawer-hint">
           {isBatch

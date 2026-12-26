@@ -17,7 +17,7 @@ from .. import __version__
 from ..config import MAX_UPLOAD_MB, jobs_dir
 from ..models import DEFAULT_MODEL_ID, ModelManager, get_model
 from ..models.registry import ASR_MODELS
-from ..schemas import BatchExportRequest, JobOptions, JobStatus
+from ..schemas import BatchExportRequest, JobOptions, JobStatus, UpdateSegmentsRequest
 from ..subtitle import EXPORT_FORMATS, export_segments
 
 router = APIRouter(prefix="/api")
@@ -256,6 +256,23 @@ async def export_batch(payload: BatchExportRequest, request: Request):
 @router.get("/jobs/{job_id}")
 async def get_job(job_id: str, request: Request):
     job = request.app.state.jobs.get(job_id)
+    if not job:
+        return _err("not_found", "任务不存在，可能后台已经重启。", 404, detail=job_id)
+    return job.model_dump(mode="json")
+
+
+@router.patch("/jobs/{job_id}/segments")
+async def update_job_segments(job_id: str, payload: UpdateSegmentsRequest, request: Request):
+    try:
+        job = request.app.state.jobs.update_segments(
+            job_id, payload.edits, payload.speaker_renames
+        )
+    except PermissionError as exc:
+        return _err("not_ready", str(exc), 409)
+    except IndexError as exc:
+        return _err("bad_index", "字幕序号无效。", 400, detail=str(exc))
+    except ValueError as exc:
+        return _err("empty_text", str(exc), 400)
     if not job:
         return _err("not_found", "任务不存在，可能后台已经重启。", 404, detail=job_id)
     return job.model_dump(mode="json")

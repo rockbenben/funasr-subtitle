@@ -328,3 +328,53 @@ def test_full_engine_uses_local_dirs_and_local_only_when_cached(tmp_path, monkey
     live.load()
     assert captured[-1][0]["model"] == str(live_dir)
     assert captured[-1][1] == "1"
+
+
+def test_snapshot_forces_single_worker_on_windows_with_typeerror_fallback(tmp_path, monkeypatch):
+    """Windows 下必须传 max_workers=1 防 .msc 索引写损；旧 SDK 不认参数时逐级回退。"""
+    import sys
+    from types import ModuleType
+
+    calls: list[dict] = []
+
+    def install_fake(fn):
+        ms = ModuleType("modelscope")
+        hub = ModuleType("modelscope.hub")
+        snap = ModuleType("modelscope.hub.snapshot_download")
+        snap.snapshot_download = fn
+        monkeypatch.setitem(sys.modules, "modelscope", ms)
+        monkeypatch.setitem(sys.modules, "modelscope.hub", hub)
+        monkeypatch.setitem(sys.modules, "modelscope.hub.snapshot_download", snap)
+
+    # 1) 现代 SDK：Windows 传 max_workers=1，非 Windows 传 8
+    def modern(repo, **kw):
+        calls.append({"repo": repo, **kw})
+        return str(kw["local_dir"])
+
+    install_fake(modern)
+    monkeypatch.setattr(sys, "platform", "win32")
+    manager_mod._snapshot("iic/demo", tmp_path, tmp_path / "iic/demo", ignore=["*.pt"])
+    assert calls[-1]["max_workers"] == 1
+    assert calls[-1]["local_dir"] == str(tmp_path / "iic/demo")
+
+    monkeypatch.setattr(sys, "platform", "linux")
+    manager_mod._snapshot("iic/demo", tmp_path, tmp_path / "iic/demo")
+    assert calls[-1]["max_workers"] == 8
+
+    # 2) 中间版本 SDK 不接受 max_workers，但仍接受 local_dir + ignore_file_pattern
+    def no_workers(repo, cache_dir=None, local_dir=None, ignore_file_pattern=None):
+        calls.append({"mode": "no_workers", "local_dir": local_dir, "ignore": ignore_file_pattern})
+        return str(local_dir)
+
+    install_fake(no_workers)
+    manager_mod._snapshot("iic/demo", tmp_path, tmp_path / "iic/demo", ignore=["*.pt"])
+    assert calls[-1] == {"mode": "no_workers", "local_dir": str(tmp_path / "iic/demo"), "ignore": ["*.pt"]}
+
+    # 3) 最老 SDK 只认 cache_dir + ignore_patterns
+    def legacy(repo, cache_dir=None, ignore_patterns=None):
+        calls.append({"mode": "legacy", "cache_dir": cache_dir, "ignore_patterns": ignore_patterns})
+        return str(cache_dir)
+
+    install_fake(legacy)
+    manager_mod._snapshot("iic/demo", tmp_path, tmp_path / "iic/demo", ignore=["*.pt"])
+    assert calls[-1] == {"mode": "legacy", "cache_dir": str(tmp_path), "ignore_patterns": ["*.pt"]}

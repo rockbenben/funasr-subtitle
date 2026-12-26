@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, App as AntApp, Button, Dropdown, Tag, type MenuProps } from "antd";
+import { Alert, App as AntApp, Button, Dropdown, Tooltip, type MenuProps } from "antd";
 import {
   CaretRightOutlined,
   CheckOutlined,
   CopyOutlined,
   DownOutlined,
   DownloadOutlined,
+  EditOutlined,
   PauseOutlined,
   PlusOutlined,
 } from "@ant-design/icons";
@@ -13,6 +14,7 @@ import {
   exportJobFile,
   SubtitleApiError,
   triggerBlobDownload,
+  updateJobSegments,
 } from "../api";
 import { formatTimestamp } from "../format";
 import type { ExportFormat, Job, Segment } from "../types";
@@ -27,6 +29,7 @@ interface Props {
   noticeDetail?: string | null;
   paramSummary: string;
   embedded?: boolean;
+  onJobUpdated: (job: Job) => void;
   onOpenSettings: () => void;
   onNewTask: () => void;
 }
@@ -39,14 +42,22 @@ export default function TranscriptStage({
   noticeDetail,
   paramSummary,
   embedded = false,
+  onJobUpdated,
   onOpenSettings,
   onNewTask,
 }: Props) {
   const { message } = AntApp.useApp();
   const [copied, setCopied] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [showFade, setShowFade] = useState(false);
   const [playingIdx, setPlayingIdx] = useState<number | null>(null);
+  const [editingIdx, setEditingIdx] = useState<number | null>(null);
+  const [editingText, setEditingText] = useState("");
+  const [renamingSpeaker, setRenamingSpeaker] = useState<{ idx: number; from: string } | null>(null);
+  const [speakerDraft, setSpeakerDraft] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
+  const savingRef = useRef(false);
+  const cancelEditRef = useRef(false);
+  const cancelSpeakerRef = useRef(false);
   const listRef = useRef<HTMLDivElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const stopTimer = useRef<number | null>(null);
@@ -82,12 +93,100 @@ export default function TranscriptStage({
     stopAudio();
     clearCopyTimer();
     setCopied(false);
+    setEditingIdx(null);
+    setRenamingSpeaker(null);
     if (listRef.current) listRef.current.scrollTop = 0;
     return () => {
       stopAudio();
       clearCopyTimer();
     };
   }, [clearCopyTimer, job.id, stopAudio]);
+
+  const startEditCue = useCallback((idx: number, currentText: string) => {
+    cancelEditRef.current = false;
+    setRenamingSpeaker(null);
+    setEditingIdx(idx);
+    setEditingText(currentText);
+  }, []);
+
+  const cancelEditCue = useCallback(() => {
+    cancelEditRef.current = true;
+    setEditingIdx(null);
+    setEditingText("");
+  }, []);
+
+  const commitEditCue = useCallback(
+    async (idx: number) => {
+      if (cancelEditRef.current) {
+        cancelEditRef.current = false;
+        return;
+      }
+      if (savingRef.current) return;
+      const seg = job.segments[idx];
+      const cleaned = editingText.trim();
+      setEditingIdx(null);
+      setEditingText("");
+      if (!seg || !cleaned || cleaned === seg.text) return;
+      savingRef.current = true;
+      setSavingEdit(true);
+      try {
+        const updated = await updateJobSegments(job.id, {
+          edits: [{ index: idx, text: cleaned }],
+        });
+        onJobUpdated(updated);
+      } catch (e) {
+        message.error(
+          e instanceof SubtitleApiError ? e.message : "保存修改失败，请重试。",
+        );
+      } finally {
+        savingRef.current = false;
+        setSavingEdit(false);
+      }
+    },
+    [editingText, job.id, job.segments, message, onJobUpdated],
+  );
+
+  const startRenameSpeaker = useCallback((idx: number, speaker: string) => {
+    cancelSpeakerRef.current = false;
+    setEditingIdx(null);
+    setRenamingSpeaker({ idx, from: speaker });
+    setSpeakerDraft(speaker);
+  }, []);
+
+  const cancelRenameSpeaker = useCallback(() => {
+    cancelSpeakerRef.current = true;
+    setRenamingSpeaker(null);
+    setSpeakerDraft("");
+  }, []);
+
+  const commitRenameSpeaker = useCallback(async () => {
+    if (cancelSpeakerRef.current) {
+      cancelSpeakerRef.current = false;
+      return;
+    }
+    if (savingRef.current || !renamingSpeaker) return;
+    const { from } = renamingSpeaker;
+    const nextName = speakerDraft.trim();
+    setRenamingSpeaker(null);
+    setSpeakerDraft("");
+    if (!nextName || nextName === from) return;
+    savingRef.current = true;
+    setSavingEdit(true);
+    try {
+      const updated = await updateJobSegments(job.id, {
+        speaker_renames: { [from]: nextName },
+      });
+      onJobUpdated(updated);
+      message.success(`已将 ${from} 替换为 ${nextName}`);
+    } catch (e) {
+      message.error(
+        e instanceof SubtitleApiError ? e.message : "重命名说话人失败，请重试。",
+      );
+    } finally {
+      savingRef.current = false;
+      setSavingEdit(false);
+    }
+  }, [job.id, message, onJobUpdated, renamingSpeaker, speakerDraft]);
 
   const playCue = useCallback(
     (idx: number) => {
@@ -112,24 +211,14 @@ export default function TranscriptStage({
     [audioUrl, job.segments, message, playingIdx, stopAudio],
   );
 
-  useEffect(() => {
-    const el = listRef.current;
-    if (!el) return;
-    const update = () => {
-      setShowFade(
-        el.scrollHeight > el.clientHeight + 1 &&
-          el.scrollTop + el.clientHeight < el.scrollHeight - 1,
-      );
-    };
-    update();
-    el.addEventListener("scroll", update, { passive: true });
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
-    return () => {
-      el.removeEventListener("scroll", update);
-      observer.disconnect();
-    };
-  }, [job.id, job.segments.length]);
+  const onCueRowClick = useCallback(
+    (idx: number) => {
+      if (editingIdx === idx || renamingSpeaker?.idx === idx) return;
+      if (window.getSelection()?.toString()) return;
+      playCue(idx);
+    },
+    [editingIdx, playCue, renamingSpeaker?.idx],
+  );
 
   const triggerDownload = useCallback(
     async (fmt: ExportFormat) => {
@@ -206,7 +295,7 @@ export default function TranscriptStage({
               variant="solid"
               icon={<DownloadOutlined />}
               loading={exporting}
-              disabled={job.segments.length === 0}
+              disabled={job.segments.length === 0 || savingEdit}
               onClick={() => void triggerDownload("srt")}
             >
               导出 .srt
@@ -214,7 +303,7 @@ export default function TranscriptStage({
             <Dropdown
               menu={{ items: moreFormats, onClick: onMenuClick }}
               trigger={["click"]}
-              disabled={job.segments.length === 0 || exporting}
+              disabled={job.segments.length === 0 || exporting || savingEdit}
             >
               <Button
                 className="split-export-more"
@@ -267,10 +356,7 @@ export default function TranscriptStage({
         style={{ display: "none" }}
       />
 
-      <div
-        ref={listRef}
-        className={`transcript-list${showFade ? " scroll-fade" : ""}`}
-      >
+      <div ref={listRef} className="transcript-list">
         {job.segments.length === 0 ? (
           <div className="transcript-empty">
             <span>
@@ -285,47 +371,148 @@ export default function TranscriptStage({
             )}
           </div>
         ) : (
-          job.segments.map((seg: Segment, idx) => {
-            const playing = playingIdx === idx;
-            return (
-              <div
-                key={`${seg.start_ms}-${idx}`}
-                className={`cue-row${audioUrl ? " clickable" : ""}${playing ? " playing" : ""}`}
-                onClick={audioUrl ? () => playCue(idx) : undefined}
-                onKeyDown={
-                  audioUrl
-                    ? (e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          playCue(idx);
-                        }
-                      }
-                    : undefined
-                }
-                role={audioUrl ? "button" : undefined}
-                tabIndex={audioUrl ? 0 : undefined}
-                aria-label={audioUrl ? `试听第 ${idx + 1} 句：${seg.text}` : undefined}
-              >
-                <span
-                  className="ts cue-time"
-                  title={`${formatTimestamp(seg.start_ms)} - ${formatTimestamp(seg.end_ms)}`}
+          <div className="transcript-items">
+            {job.segments.map((seg: Segment, idx) => {
+              const playing = playingIdx === idx;
+              const isEditing = editingIdx === idx;
+              const isRenamingSpk = renamingSpeaker?.idx === idx;
+              return (
+                <div
+                  key={`${seg.start_ms}-${idx}`}
+                  className={`cue-row${audioUrl ? " clickable" : ""}${playing ? " playing" : ""}${isEditing ? " is-editing" : ""}`}
+                  onClick={audioUrl ? () => onCueRowClick(idx) : undefined}
                 >
-                  {formatTimestamp(seg.start_ms)}
-                </span>
-                <span className="cue-text">
-                  {seg.speaker && (
-                    <Tag color="blue" style={{ marginRight: 8 }}>
-                      {seg.speaker}
-                    </Tag>
-                  )}
-                  {seg.text}
-                </span>
-                <span className="cue-play-hint" aria-hidden="true">
-                  {audioUrl ? (playing ? <PauseOutlined /> : <CaretRightOutlined />) : null}
-                </span>
-              </div>
-            );
-          })
+                  <span
+                    className="ts cue-time"
+                    title={`${formatTimestamp(seg.start_ms)} - ${formatTimestamp(seg.end_ms)}`}
+                  >
+                    {formatTimestamp(seg.start_ms)}
+                  </span>
+                  <span className="cue-text">
+                    {seg.speaker &&
+                      (isRenamingSpk ? (
+                        <input
+                          type="text"
+                          className="cue-speaker-input"
+                          aria-label={`重命名说话人 ${seg.speaker}`}
+                          value={speakerDraft}
+                          autoFocus
+                          maxLength={32}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={(e) => setSpeakerDraft(e.target.value)}
+                          onBlur={() => void commitRenameSpeaker()}
+                          onKeyDown={(e) => {
+                            if (e.nativeEvent.isComposing) return;
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              void commitRenameSpeaker();
+                            } else if (e.key === "Escape") {
+                              e.preventDefault();
+                              cancelRenameSpeaker();
+                            }
+                          }}
+                        />
+                      ) : (
+                        <Tooltip title="点击全局重命名该说话人">
+                          <button
+                            type="button"
+                            className="cue-speaker-btn"
+                            aria-label={`重命名说话人 ${seg.speaker}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              startRenameSpeaker(idx, seg.speaker!);
+                            }}
+                          >
+                            {seg.speaker}
+                          </button>
+                        </Tooltip>
+                      ))}
+                    {isEditing ? (
+                      <input
+                        type="text"
+                        className="cue-edit-input"
+                        aria-label={`编辑第 ${idx + 1} 句字幕`}
+                        value={editingText}
+                        autoFocus
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={(e) => setEditingText(e.target.value)}
+                        onBlur={() => void commitEditCue(idx)}
+                        onKeyDown={(e) => {
+                          if (e.nativeEvent.isComposing) return;
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            void commitEditCue(idx);
+                          } else if (e.key === "Escape") {
+                            e.preventDefault();
+                            cancelEditCue();
+                          }
+                        }}
+                      />
+                    ) : (
+                      <span
+                        className="cue-text-body"
+                        title="双击修改文字"
+                        onDoubleClick={(e) => {
+                          e.stopPropagation();
+                          startEditCue(idx, seg.text);
+                        }}
+                      >
+                        {seg.text}
+                      </span>
+                    )}
+                  </span>
+                  <div className="cue-row-actions">
+                    <Tooltip title="编辑文字">
+                      <button
+                        type="button"
+                        className="cue-action-btn"
+                        aria-label={`编辑第 ${idx + 1} 句`}
+                        onMouseDown={(e) => {
+                          if (isEditing) e.preventDefault();
+                        }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (isEditing) {
+                            void commitEditCue(idx);
+                          } else {
+                            startEditCue(idx, seg.text);
+                          }
+                        }}
+                      >
+                        {isEditing ? (
+                          <CheckOutlined aria-hidden="true" />
+                        ) : (
+                          <EditOutlined aria-hidden="true" />
+                        )}
+                      </button>
+                    </Tooltip>
+                    {audioUrl ? (
+                      <button
+                        type="button"
+                        className="cue-play-btn"
+                        aria-pressed={playing}
+                        aria-label={
+                          playing
+                            ? `暂停第 ${idx + 1} 句：${seg.text}`
+                            : `试听第 ${idx + 1} 句：${seg.text}`
+                        }
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          playCue(idx);
+                        }}
+                      >
+                        {playing ? (
+                          <PauseOutlined aria-hidden="true" />
+                        ) : (
+                          <CaretRightOutlined aria-hidden="true" />
+                        )}
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         )}
       </div>
 

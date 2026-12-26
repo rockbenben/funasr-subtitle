@@ -13,19 +13,34 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-STEMS = {"onnx": "funasr-subtitle-win-x64", "full": "funasr-subtitle-cuda-win-x64"}
+VARIANTS = ("onnx", "full")
+VERSION_RE = re.compile(r"v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)")
+ARCHIVE_VERSION_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]*")
+
+
+def app_version(root: Path = ROOT) -> str:
+    tree = ast.parse((root / "backend/app/__init__.py").read_text(encoding="utf-8"))
+    return next(ast.literal_eval(node.value) for node in tree.body
+                if isinstance(node, ast.Assign)
+                and any(isinstance(t, ast.Name) and t.id == "__version__" for t in node.targets))
+
+
+def stem_for(variant: str, version: str) -> str:
+    if not ARCHIVE_VERSION_RE.fullmatch(version):
+        raise ValueError(f"Invalid archive version: {version!r}")
+    if variant == "onnx":
+        return f"funasr-subtitle-{version}-win-x64"
+    if variant == "full":
+        return f"funasr-subtitle-{version}-cuda-win-x64"
+    raise ValueError(f"Unknown variant: {variant!r}")
 
 
 def check_version(root: Path, tag: str) -> None:
-    if not re.fullmatch(r"v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)", tag):
+    if not VERSION_RE.fullmatch(tag):
         raise ValueError("Release tag must be a stable version such as v0.5.0")
     version = tag[1:]
-    tree = ast.parse((root / "backend/app/__init__.py").read_text(encoding="utf-8"))
-    app_version = next(ast.literal_eval(node.value) for node in tree.body
-                       if isinstance(node, ast.Assign)
-                       and any(isinstance(t, ast.Name) and t.id == "__version__" for t in node.targets))
     versions = {
-        "backend/app/__init__.py": app_version,
+        "backend/app/__init__.py": app_version(root),
         "backend/pyproject.toml": tomllib.loads(
             (root / "backend/pyproject.toml").read_text(encoding="utf-8"))["project"]["version"],
         "frontend/package.json": json.loads(
@@ -45,8 +60,9 @@ def digest(path: Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def variant_assets(directory: Path, variant: str) -> list[Path]:
-    stem = STEMS[variant]
+def variant_assets(directory: Path, variant: str, version: str | None = None) -> list[Path]:
+    ver = version or f"v{app_version(ROOT)}"
+    stem = stem_for(variant, ver)
     archive = directory / f"{stem}.zip"
     parts = sorted(directory.glob(f"{stem}.zip.*"))
     merge = directory / f"{stem}-merge.bat"
@@ -68,11 +84,14 @@ def variant_assets(directory: Path, variant: str) -> list[Path]:
     return files
 
 
-def check_assets(directory: Path, variant: str, *, write: bool = False) -> list[Path]:
-    variants = tuple(STEMS) if variant == "both" else (variant,)
+def check_assets(
+    directory: Path, variant: str, *, version: str | None = None, write: bool = False
+) -> list[Path]:
+    ver = version or f"v{app_version(ROOT)}"
+    variants = VARIANTS if variant == "both" else (variant,)
     result = []
     for item in variants:
-        files = variant_assets(directory, item)
+        files = variant_assets(directory, item, ver)
         if write:
             check_archive(files)
         manifest = directory / f"SHA256SUMS-{item}.txt"
@@ -93,7 +112,9 @@ def check_archive(files: list[Path]) -> None:
     def inspect(stream):
         with zipfile.ZipFile(stream) as archive:
             required = {f"funasr-subtitle/{name}" for name in (
-                "funasr-subtitle.exe", "README.txt", "ffmpeg/ffmpeg.exe", "ffmpeg/ffprobe.exe",
+                "funasr-subtitle.exe", "README.txt",
+                "ffmpeg/ffmpeg.exe", "ffmpeg/ffprobe.exe",
+                "ffmpeg/COPYING.GPLv3.txt", "ffmpeg/README-LICENSE.txt",
             )}
             if not required <= set(archive.namelist()) or archive.testzip() is not None:
                 raise ValueError("Portable archive is incomplete or corrupt")
@@ -132,7 +153,7 @@ def check_uploaded(files: list[Path], assets: list[dict]) -> None:
 
 def publish(root: Path, directory: Path, tag: str, sha: str) -> None:
     check_version(root, tag)
-    files = check_assets(directory, "both")
+    files = check_assets(directory, "both", version=tag)
     repo = os.environ["GH_REPO"]
     if not re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
         raise ValueError("Invalid GH_REPO")
@@ -172,6 +193,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("command", choices=("version", "assets", "publish"))
     parser.add_argument("--tag", default="")
+    parser.add_argument("--version", default="")
     parser.add_argument("--sha", default="")
     parser.add_argument("--directory", type=Path, default=ROOT / "packaging/out")
     parser.add_argument("--variant", choices=("onnx", "full", "both"), default="both")
@@ -180,7 +202,7 @@ if __name__ == "__main__":
     if args.command == "version":
         check_version(ROOT, args.tag)
     elif args.command == "assets":
-        check_assets(args.directory, args.variant, write=args.write_checksums)
+        check_assets(args.directory, args.variant, version=args.version or None, write=args.write_checksums)
     else:
         if not re.fullmatch(r"[0-9a-f]{40}", args.sha):
             parser.error("publish requires a full commit SHA")

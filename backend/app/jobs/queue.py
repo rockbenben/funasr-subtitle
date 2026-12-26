@@ -30,7 +30,7 @@ from ..config import ENGINE_CACHE_SIZE, MAX_CUE_MS, MAX_JOBS, jobs_dir
 from ..engine import build_engine
 from ..engine.live import LiveEngine
 from ..media import DecodeCancelled, DecodeError, decode_to_16k_mono
-from ..schemas import Job, JobError, JobOptions, JobStatus
+from ..schemas import Job, JobError, JobOptions, JobStatus, SegmentPatch
 from ..subtitle import segment_span
 
 
@@ -133,6 +133,52 @@ class JobManager:
 
     def get(self, job_id: str) -> Job | None:
         return self.jobs.get(job_id)
+
+    def update_segments(
+        self,
+        job_id: str,
+        edits: list[SegmentPatch],
+        speaker_renames: dict[str, str],
+    ) -> Job | None:
+        """修改已完成任务的字幕文本或批量重命名说话人。
+
+        文本发生实质变化时清掉逐字时间戳（words=None），避免导出 JSON 里文字与字级时间错位；
+        仅改说话人时保留 words。先校验全部入参再落盘，保证原子性。
+        """
+        job = self.jobs.get(job_id)
+        if not job:
+            return None
+        if job.status != JobStatus.done:
+            raise PermissionError("任务尚未完成，暂时不能编辑字幕。")
+
+        total = len(job.segments)
+        for patch in edits:
+            if patch.index < 0 or patch.index >= total:
+                raise IndexError(f"segment index out of range: {patch.index}")
+            if patch.text is not None and not patch.text.strip():
+                raise ValueError("字幕内容不能为空。")
+
+        renames = {
+            old: new.strip()
+            for old, new in speaker_renames.items()
+            if old and new and new.strip()
+        }
+        if renames:
+            for seg in job.segments:
+                if seg.speaker and seg.speaker in renames:
+                    seg.speaker = renames[seg.speaker]
+
+        for patch in edits:
+            seg = job.segments[patch.index]
+            if patch.text is not None:
+                cleaned = patch.text.strip()
+                if cleaned != seg.text:
+                    seg.text = cleaned
+                    seg.words = None
+            if patch.speaker is not None:
+                seg.speaker = patch.speaker.strip() or None
+
+        return job
 
     @property
     def live_active(self) -> bool:

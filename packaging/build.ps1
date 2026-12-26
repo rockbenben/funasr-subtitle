@@ -1,22 +1,25 @@
 <#
   funasr-subtitle one-click portable build (spec sections 12 & 14).
   vite build -> copy dist -> bake backend marker -> pyinstaller(onedir)
-  -> bundle ffmpeg -> README.txt -> zip.
+  -> bundle pinned ffmpeg + GPLv3 license -> README.txt -> versioned zip.
 
-  Two variants:
-    -Variant onnx   (default) funasr-onnx, pure CPU, ~372MB  -> funasr-subtitle-win-x64.zip
-    -Variant full   full funasr + torch/CUDA, multi-GB       -> funasr-subtitle-cuda-win-x64.zip
+  Two variants (<Ver> defaults to v<__version__> from backend/app/__init__.py):
+    -Variant onnx   (default) funasr-onnx, pure CPU, ~372MB  -> funasr-subtitle-<Ver>-win-x64.zip
+    -Variant full   full funasr + torch/CUDA, multi-GB       -> funasr-subtitle-<Ver>-cuda-win-x64.zip
 
   ASCII-only on purpose (PS5.1 mojibake on non-ASCII no-BOM .ps1).
   The Chinese README lives in packaging/readme_template.txt and is copied verbatim.
 
   Usage:
-    powershell -ExecutionPolicy Bypass -File packaging\build.ps1                # onnx
-    powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -Variant full  # full (CUDA)
+    powershell -ExecutionPolicy Bypass -File packaging\build.ps1
+    powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -Variant full
+    powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -Version v0.6.0
 #>
 param(
     [ValidateSet("onnx", "full")]
-    [string]$Variant = "onnx"
+    [string]$Variant = "onnx",
+    [ValidatePattern('^$|^[A-Za-z0-9][A-Za-z0-9._+-]*$')]
+    [string]$Version = ""
 )
 $ErrorActionPreference = "Stop"
 
@@ -25,21 +28,31 @@ $Backend  = Join-Path $RepoRoot "backend"
 $Frontend = Join-Path $RepoRoot "frontend"
 $OutDir   = Join-Path $PSScriptRoot "out"
 
+if (-not $Version) {
+    $initText = Get-Content -LiteralPath (Join-Path $Backend "app\__init__.py") -Raw -Encoding UTF8
+    if ($initText -match '__version__\s*=\s*"([^"]+)"') {
+        $Version = "v$($Matches[1])"
+    } else {
+        throw "Could not read __version__ from backend\app\__init__.py"
+    }
+}
+
 if ($Variant -eq "full") {
     $Venv     = Join-Path $Backend ".venv-full\Scripts"
     $Spec     = "funasr-subtitle-full.spec"
     $DistName = "dist-full"
     $WorkName = "build-full"
-    $Zip      = Join-Path $OutDir "funasr-subtitle-cuda-win-x64.zip"
+    $Stem     = "funasr-subtitle-$Version-cuda-win-x64"
 } else {
     $Venv     = Join-Path $Backend ".venv\Scripts"
     $Spec     = "funasr-subtitle.spec"
     $DistName = "dist"
     $WorkName = "build"
-    $Zip      = Join-Path $OutDir "funasr-subtitle-win-x64.zip"
+    $Stem     = "funasr-subtitle-$Version-win-x64"
 }
+$Zip = Join-Path $OutDir "$Stem.zip"
 $Py = Join-Path $Venv "python.exe"
-Write-Host "==> Variant: $Variant (python: $Py)" -ForegroundColor Magenta
+Write-Host "==> Variant: $Variant | Version: $Version (python: $Py)" -ForegroundColor Magenta
 
 if (-not (Test-Path $Py)) { throw "venv missing: $Py (see README build instructions)" }
 # Never silently reuse an old torch or replace the inference stack while freezing.
@@ -91,31 +104,21 @@ if (-not (Test-Path (Join-Path $AppDir "funasr-subtitle.exe"))) {
     throw "build failed: missing $AppDir\funasr-subtitle.exe"
 }
 
-Write-Host "==> [5/7] Bundle ffmpeg.exe + ffprobe.exe" -ForegroundColor Cyan
-# ffprobe is REQUIRED at runtime (probe_media); ship it next to ffmpeg or decoding fails.
+Write-Host "==> [5/7] Bundle pinned ffmpeg.exe + ffprobe.exe + GPLv3 license" -ForegroundColor Cyan
+# ffprobe is REQUIRED at runtime (probe_media); ship it next to ffmpeg with its GPLv3 license.
 $ffDstDir = Join-Path $AppDir "ffmpeg"
-New-Item -ItemType Directory -Force -Path $ffDstDir | Out-Null
-function Copy-FfTool([string]$exe) {
-    $bundled = Join-Path $PSScriptRoot "bin\$exe"
-    if (Test-Path $bundled) {
-        Copy-Item -Force $bundled (Join-Path $ffDstDir $exe)
-    } else {
-        $cmd = Get-Command ($exe -replace '\.exe$', '') -ErrorAction SilentlyContinue
-        if ($cmd) { Copy-Item -Force $cmd.Source (Join-Path $ffDstDir $exe) }
-        else { throw "$exe not found; put a static $exe in packaging\bin\ and rebuild." }
-    }
-}
-Copy-FfTool "ffmpeg.exe"
-Copy-FfTool "ffprobe.exe"
+$ffCache = if ($env:FUNASR_FFMPEG_CACHE) { $env:FUNASR_FFMPEG_CACHE } else { Join-Path $PSScriptRoot ".cache" }
+& (Join-Path $PSScriptRoot "install-ffmpeg.ps1") -Destination $ffDstDir -CacheDir $ffCache
 & (Join-Path $PSScriptRoot "verify-media.ps1") -ToolDir $ffDstDir -Sample (Join-Path $Backend "tests\fixtures\sample_zh.wav")
 
 Write-Host "==> [6/7] README.txt" -ForegroundColor Cyan
 $readmeTpl = Join-Path $PSScriptRoot "readme_template.txt"
 if (Test-Path $readmeTpl) { Copy-Item -Force $readmeTpl (Join-Path $AppDir "README.txt") }
 
-Write-Host "==> [7/7] Zip" -ForegroundColor Cyan
+Write-Host "==> [7/7] Zip ($Stem)" -ForegroundColor Cyan
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
-if (Test-Path $Zip) { Remove-Item -Force $Zip }
+Get-ChildItem -LiteralPath $OutDir -Filter "$Stem.zip*" -ErrorAction SilentlyContinue | Remove-Item -Force
+Remove-Item -LiteralPath (Join-Path $OutDir "$Stem-merge.bat") -Force -ErrorAction SilentlyContinue
 
 # Compress-Archive on a multi-GB payload is extremely slow (it buffers per-entry and
 # is known to take tens of minutes). .NET ZipFile streams and is much faster with
@@ -125,7 +128,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 [System.IO.Compression.ZipFile]::CreateFromDirectory(
     $AppDir, $Zip, [System.IO.Compression.CompressionLevel]::Optimal, $true)
 
-# 清理构建期烘焙的后端标记，避免开发态(uvicorn)误用 full 后端
+# Clean up baked backend marker so local dev (uvicorn) never picks up the full backend by accident.
 Remove-Item (Join-Path $Backend "app\_build.py") -ErrorAction SilentlyContinue
 
 & (Join-Path $PSScriptRoot "split-archive.ps1") -Zip $Zip

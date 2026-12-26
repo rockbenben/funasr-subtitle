@@ -1258,6 +1258,19 @@ export default function App() {
     setLiveState({ kind: "ready" });
   }, []);
 
+  const handleJobUpdated = useCallback((updated: Job) => {
+    setQueue((prev) =>
+      prev.some((it) => it.jobId === updated.id)
+        ? prev.map((it) => (it.jobId === updated.id ? { ...it, job: updated } : it))
+        : prev,
+    );
+    setLiveState((prev) =>
+      prev.kind === "done" && prev.job.id === updated.id
+        ? { ...prev, job: updated }
+        : prev,
+    );
+  }, []);
+
   const hasDoneResult =
     queue.some((it) => it.status === "done") || liveState.kind === "done";
 
@@ -1399,6 +1412,7 @@ export default function App() {
               onCancelAll={() => void cancelAllQueue()}
               onClearAll={clearQueue}
               onOpenSettings={() => setDrawerOpen(true)}
+              onJobUpdated={handleJobUpdated}
               paramSummaryForJob={paramSummaryForJob}
             />
           ) : singleItem ? (
@@ -1411,6 +1425,7 @@ export default function App() {
                 notice={singleItem.notice}
                 noticeDetail={singleItem.noticeDetail}
                 paramSummary={paramSummaryForJob(singleItem.job)}
+                onJobUpdated={handleJobUpdated}
                 onOpenSettings={() => setDrawerOpen(true)}
                 onNewTask={() => openFilePicker("replace")}
               />
@@ -1431,26 +1446,33 @@ export default function App() {
             /* State 0：就绪画布 */
             <div className="stage-centered">
               <div className="drop-shell">
-                <button
-                  type="button"
-                  className={`drop-canvas${windowDragging ? " is-dragging" : ""}`}
-                  onClick={() => openFilePicker("replace")}
-                >
+                <div className={`drop-canvas${windowDragging ? " is-dragging" : ""}`}>
                   <span className="drop-glyph" aria-hidden="true">
                     <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
                       <path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
                     </svg>
                   </span>
-                  <h1 className="drop-title">拖入音视频，立即生成字幕</h1>
-                  <p className="drop-subtitle">支持单个或多个本地文件排队转写，纯离线不上传</p>
-                  <div className="drop-format-chips" aria-label="支持常见音视频格式">
-                    <span className="format-chip">MP4</span>
-                    <span className="format-chip">MKV</span>
-                    <span className="format-chip">MOV</span>
-                    <span className="format-chip">MP3</span>
-                    <span className="format-chip">WAV</span>
-                  </div>
-                </button>
+                  <h1 className="drop-title">
+                    <button
+                      type="button"
+                      className="drop-canvas-btn"
+                      aria-describedby="drop-canvas-desc"
+                      onClick={() => openFilePicker("replace")}
+                    >
+                      拖入音视频，立即生成字幕
+                    </button>
+                  </h1>
+                  <p className="drop-subtitle" id="drop-canvas-desc">
+                    支持单个或多个本地文件排队转写，纯离线不上传
+                  </p>
+                  <ul className="drop-format-chips" role="list" aria-label="支持常见音视频格式">
+                    <li className="format-chip">MP4</li>
+                    <li className="format-chip">MKV</li>
+                    <li className="format-chip">MOV</li>
+                    <li className="format-chip">MP3</li>
+                    <li className="format-chip">WAV</li>
+                  </ul>
+                </div>
               </div>
 
               <button
@@ -1491,6 +1513,7 @@ export default function App() {
             notice={liveState.notice}
             noticeDetail={liveState.noticeDetail}
             paramSummary={paramSummaryForJob(liveState.job)}
+            onJobUpdated={handleJobUpdated}
             onOpenSettings={() => setDrawerOpen(true)}
             onNewTask={resetLiveToReady}
           />

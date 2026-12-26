@@ -28,6 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.release.outputs.tag }}
+      version: ${{ steps.release.outputs.version }}
       sha: ${{ steps.release.outputs.sha }}
       variants: ${{ steps.release.outputs.variants }}
     steps:
@@ -51,10 +52,14 @@ jobs:
             [[ "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")" == "$(git rev-parse HEAD)" ]]
           fi
           python - <<'PY'
-          import json, os, subprocess
+          import json, os, subprocess, sys
+          sys.path.insert(0, "packaging")
+          import release
           variants = ['onnx', 'full'] if os.environ['BUILD_VARIANT'] == 'both' else [os.environ['BUILD_VARIANT']]
+          version = os.environ['RELEASE_TAG'] or f"v{release.app_version()}"
           with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
               output.write(f"tag={os.environ['RELEASE_TAG']}\n")
+              output.write(f"version={version}\n")
               output.write(f"sha={subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()}\n")
               output.write(f"variants={json.dumps(variants)}\n")
           PY
@@ -111,16 +116,14 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Install ffmpeg and ffprobe
+      - name: Install pinned ffmpeg and ffprobe
+        working-directory: ${{ env.BUILD_ROOT }}
         run: |
-          choco install ffmpeg --no-progress -y
-          if ($LASTEXITCODE -ne 0) { throw "ffmpeg installation failed" }
-          $tools = Join-Path $env:ChocolateyInstall "lib\ffmpeg\tools"
-          $ffmpeg = Get-ChildItem -LiteralPath $tools -Filter ffmpeg.exe -Recurse | Select-Object -First 1
-          if (-not $ffmpeg -or -not (Test-Path -LiteralPath (Join-Path $ffmpeg.DirectoryName "ffprobe.exe"))) {
-            throw "ffmpeg/ffprobe binaries not found under $tools"
-          }
-          $ffmpeg.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          $ffCache = Join-Path $env:RUNNER_TEMP "ffmpeg-cache"
+          $ffTools = Join-Path $env:RUNNER_TEMP "ffmpeg-tools"
+          & ./packaging/install-ffmpeg.ps1 -Destination $ffTools -CacheDir $ffCache
+          "FUNASR_FFMPEG_CACHE=$ffCache" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          $ffTools | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
       - name: Prepare CPU build environment
         if: matrix.variant == 'onnx'
@@ -164,8 +167,9 @@ jobs:
         working-directory: ${{ env.BUILD_ROOT }}
         env:
           BUILD_VARIANT: ${{ matrix.variant }}
+          BUILD_VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          & ./packaging/build.ps1 -Variant $env:BUILD_VARIANT
+          & ./packaging/build.ps1 -Variant $env:BUILD_VARIANT -Version $env:BUILD_VERSION
 
       - name: Check frontend contracts
         working-directory: ${{ env.BUILD_ROOT }}/frontend
@@ -188,8 +192,9 @@ jobs:
         working-directory: ${{ env.BUILD_ROOT }}
         env:
           BUILD_VARIANT: ${{ matrix.variant }}
+          BUILD_VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          python packaging/release.py assets --variant $env:BUILD_VARIANT --write-checksums
+          python packaging/release.py assets --variant $env:BUILD_VARIANT --version $env:BUILD_VERSION --write-checksums
           if ($LASTEXITCODE -ne 0) { throw "Release asset validation failed" }
 
       # CUDA payloads are large; discard intermediate copies before the artifact

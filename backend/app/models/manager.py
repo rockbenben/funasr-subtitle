@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import sys
 import threading
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -57,10 +58,18 @@ def _snapshot(
     ignore: list[str] | None = None,
     allow: list[str] | None = None,
 ) -> Path:
-    """snapshot_download 薄封装：固定落到 local_dir，旧版 modelscope 退回旧参数名。"""
+    """snapshot_download 薄封装：固定落到 local_dir，旧版 modelscope 退回旧参数名。
+
+    Windows 下强制 max_workers=1：ModelScope 多线程下载共享未加锁的 .msc 索引，
+    高并发写盘偶发损坏或文件缺失。
+    """
     from modelscope.hub.snapshot_download import snapshot_download  # torch-free
 
-    kwargs: dict = {"cache_dir": str(root), "local_dir": str(local_dir)}
+    kwargs: dict = {
+        "cache_dir": str(root),
+        "local_dir": str(local_dir),
+        "max_workers": 1 if sys.platform == "win32" else 8,
+    }
     if ignore:
         kwargs["ignore_file_pattern"] = list(ignore)
     if allow:
@@ -68,12 +77,16 @@ def _snapshot(
     try:
         return Path(snapshot_download(repo, **kwargs))
     except TypeError:
-        legacy: dict = {"cache_dir": str(root)}
-        if ignore:
-            legacy["ignore_patterns"] = list(ignore)
-        if allow:
-            legacy["allow_patterns"] = list(allow)
-        return Path(snapshot_download(repo, **legacy))
+        kwargs.pop("max_workers", None)
+        try:
+            return Path(snapshot_download(repo, **kwargs))
+        except TypeError:
+            legacy: dict = {"cache_dir": str(root)}
+            if ignore:
+                legacy["ignore_patterns"] = list(ignore)
+            if allow:
+                legacy["allow_patterns"] = list(allow)
+            return Path(snapshot_download(repo, **legacy))
 
 
 def _has_full_files(d: Path) -> bool:

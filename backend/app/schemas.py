@@ -135,6 +135,17 @@ class BatchExportRequest(BaseModel):
     format: str = "srt"
 
 
+class SegmentPatch(BaseModel):
+    index: int = Field(ge=0)
+    text: str | None = None
+    speaker: str | None = None
+
+
+class UpdateSegmentsRequest(BaseModel):
+    edits: list[SegmentPatch] = Field(default_factory=list)
+    speaker_renames: dict[str, str] = Field(default_factory=dict)
+
+
 class OkResponse(BaseModel):
     ok: bool = True
 
