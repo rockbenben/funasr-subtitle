@@ -15,6 +15,11 @@ param(
 )
 $ErrorActionPreference = "Stop"
 
+# Windows PowerShell launched by pwsh can inherit an incompatible module path.
+if ($PSVersionTable.PSEdition -eq "Desktop") {
+    $env:PSModulePath = "$PSHOME\Modules;$env:PSModulePath"
+}
+
 if (-not $LicenseNotice) {
     $LicenseNotice = Join-Path $PSScriptRoot "ffmpeg-README-LICENSE.txt"
 }

@@ -1496,7 +1496,7 @@ body.caption-window { background: var(--pip-bg); background-image: none; color-s
 }
 .audio-language-options.ant-radio-group {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr));
   row-gap: 8px;
 }
 

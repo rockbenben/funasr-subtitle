@@ -67,6 +67,7 @@ def _install_ffmpeg(dest: Path, cache: Path, sha256: str, source_zip: Path, vers
          str(ROOT / "packaging/install-ffmpeg.ps1"),
          "-Destination", str(dest), "-CacheDir", str(cache),
          "-Version", version, "-Sha256", sha256, "-SourceUrl", source_zip.as_uri()],
+        env={**os.environ, "PSModulePath": str(cache / "empty-modules")},
         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
     )
 
