@@ -118,8 +118,15 @@ export default function SettingsDrawer({
   const [diarNotice, setDiarNotice] = useState<string | null>(null);
   const wsRef = useRef<WsHandle | null>(null);
   const settledRef = useRef(false);
+  const mountedRef = useRef(true);
 
-  useEffect(() => () => wsRef.current?.close(), []);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      wsRef.current?.close();
+    };
+  }, []);
 
   const fileModels = models.filter((m) => !m.streaming);
   const liveModels = models.filter((m) => m.streaming);
@@ -143,6 +150,19 @@ export default function SettingsDrawer({
       setDlError(null);
       settledRef.current = false;
       wsRef.current?.close();
+      wsRef.current = null;
+      try {
+        await downloadModel(modelId);
+      } catch (e) {
+        if (!mountedRef.current) return;
+        setDownloadingId(null);
+        setDlError({
+          msg: e instanceof SubtitleApiError ? e.message : "下载请求发送失败。",
+          detail: e instanceof SubtitleApiError ? e.detail : undefined,
+        });
+        return;
+      }
+      if (!mountedRef.current) return;
       wsRef.current = subscribeModelDownload(modelId, {
         onEvent: (ev) => {
           if (ev.type === "download") {
@@ -177,17 +197,6 @@ export default function SettingsDrawer({
           }
         },
       });
-      try {
-        await downloadModel(modelId);
-      } catch (e) {
-        setDownloadingId(null);
-        setDlError({
-          msg: e instanceof SubtitleApiError ? e.message : "下载请求发送失败。",
-          detail: e instanceof SubtitleApiError ? e.detail : undefined,
-        });
-        wsRef.current?.close();
-        wsRef.current = null;
-      }
     },
     [downloadingId, message, onModelsChanged],
   );

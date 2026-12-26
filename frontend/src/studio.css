@@ -457,6 +457,269 @@ summary:focus-visible {
   box-shadow: var(--shadow-card);
   overflow: hidden;
 }
+.transcript-stage.is-embedded {
+  max-width: none;
+  margin: 0;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* ---- State 2B：多文件批量转写工作台 ---- */
+.batch-stage {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - 106px);
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 20px;
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+.batch-header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface);
+  flex-wrap: wrap;
+}
+
+.batch-header-meta {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.batch-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.batch-summary {
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+.batch-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.batch-progress-rail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2.5px;
+  background: var(--border-subtle);
+  overflow: hidden;
+}
+
+.batch-progress-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.24s ease;
+}
+
+.batch-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 310px minmax(0, 1fr);
+}
+
+.batch-sidebar {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--border-subtle);
+  background: var(--surface-muted);
+}
+
+.batch-sidebar-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.batch-sidebar-hint {
+  padding: 10px 14px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 12px;
+  color: var(--text-dim);
+  text-align: center;
+}
+
+.queue-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  transition: background 0.14s, border-color 0.14s;
+}
+.queue-item:hover {
+  background: var(--surface);
+  border-color: var(--border-subtle);
+}
+.queue-item.is-selected {
+  background: var(--surface);
+  border-color: var(--accent-border);
+  box-shadow: 0 1px 4px rgba(29, 78, 216, 0.08);
+}
+.queue-item.is-running.is-selected {
+  background: var(--accent-tint);
+}
+
+.queue-item-select {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 6px 10px 11px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.queue-item-icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.queue-status-icon.is-done { color: var(--ok); }
+.queue-status-icon.is-active { color: var(--accent); }
+.queue-status-icon.is-error { color: var(--rec); }
+.queue-status-icon.is-muted { color: var(--text-dim); }
+
+.queue-item-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.queue-item-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.queue-item-sub {
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+
+.queue-mini-bar {
+  margin-top: 4px;
+  display: block;
+  width: 100%;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--border-subtle);
+  overflow: hidden;
+}
+
+.queue-mini-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.2s ease;
+}
+
+.queue-item-actions {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 6px;
+}
+
+.queue-icon-btn {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-dim);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  cursor: pointer;
+  opacity: 0.65;
+  transition: opacity 0.14s, background 0.14s, color 0.14s;
+}
+.queue-item:hover .queue-icon-btn,
+.queue-item.is-selected .queue-icon-btn,
+.queue-icon-btn:focus-visible {
+  opacity: 1;
+}
+.queue-icon-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+.queue-icon-btn.is-danger:hover {
+  background: rgba(200, 30, 30, 0.08);
+  color: var(--rec);
+}
+
+.batch-detail {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+}
+
+.batch-detail-centered {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+}
+
+.focus-panel.is-flat {
+  border: 0;
+  box-shadow: none;
+  padding: 12px;
+}
 
 .transcript-toolbar {
   display: flex;
@@ -1033,6 +1296,20 @@ body.caption-window { background: var(--pip-bg); background-image: none; color-s
 *::-webkit-scrollbar-thumb:hover { background: #98a2b3; background-clip: padding-box; }
 
 /* ---- 窄屏响应 ---- */
+@media (max-width: 860px) {
+  .batch-body {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(140px, 210px) minmax(0, 1fr);
+  }
+  .batch-sidebar {
+    border-right: 0;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .batch-sidebar-hint {
+    display: none;
+  }
+}
+
 @media (max-width: 640px) {
   .top-rail {
     height: auto;
@@ -1082,8 +1359,12 @@ body.caption-window { background: var(--pip-bg); background-image: none; color-s
     max-width: 220px;
   }
   .transcript-stage,
+  .batch-stage,
   .live-theater-wrap {
     height: calc(100dvh - 134px);
+  }
+  .batch-header {
+    padding-inline: 16px;
   }
   .pipeline-track {
     flex-wrap: wrap;
@@ -1094,5 +1375,6 @@ body.caption-window { background: var(--pip-bg); background-image: none; color-s
 
 @media (prefers-reduced-motion: reduce) {
   .caption-status.is-recording::before { animation: none; }
-  .drop-canvas, .drop-glyph, .live-launch-card, .live-launch-icon { transition: none; }
+  .drop-canvas, .drop-glyph, .live-launch-card, .live-launch-icon,
+  .batch-progress-fill, .queue-mini-fill { transition: none; }
 }

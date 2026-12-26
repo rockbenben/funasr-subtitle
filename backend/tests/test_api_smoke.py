@@ -1,6 +1,8 @@
 """API 冒烟测试：不触发真实模型推理，只验证路由/契约形状。"""
+import io
 import tempfile
 import time
+import zipfile
 from urllib.parse import quote
 
 import pytest
@@ -163,3 +165,125 @@ def test_export_non_ascii_filename_uses_rfc5987(client):
     assert "filename*=UTF-8''" in disposition
     assert "%E4%BC%9A%E8%AE%AE%E5%BD%95%E9%9F%B3" in disposition
     assert "你好" in r.text
+
+
+def test_export_batch_zip_with_dedup_and_cjk_filenames(client):
+    """批量导出返回 ZIP：保留中文文件名、去重同名条目、跳过空字幕和重复 job_id。"""
+    mgr = client.app.state.jobs
+    mgr.jobs["j1"] = Job(
+        id="j1",
+        filename="第一讲.mp4",
+        status=JobStatus.done,
+        segments=[Segment(start_ms=0, end_ms=1200, text="欢迎来到第一讲")],
+    )
+    mgr.jobs["j2"] = Job(
+        id="j2",
+        filename="第一讲.mkv",
+        status=JobStatus.done,
+        segments=[Segment(start_ms=0, end_ms=1500, text="这是同名视频")],
+    )
+    mgr.jobs["j3"] = Job(
+        id="j3",
+        filename="silent.mp4",
+        status=JobStatus.done,
+        segments=[],
+    )
+    r = client.post(
+        "/api/jobs/export-batch",
+        json={"job_ids": ["j1", "j2", "j1", "j3", "missing_id"], "format": "srt"},
+    )
+    assert r.status_code == 200
+    assert r.headers["content-type"] == "application/zip"
+    assert r.headers["x-exported-count"] == "2"
+    assert r.headers["x-missing-count"] == "1"
+    with zipfile.ZipFile(io.BytesIO(r.content)) as zf:
+        names = zf.namelist()
+        assert names == ["第一讲.srt", "第一讲 (2).srt"]
+        assert "欢迎来到第一讲" in zf.read("第一讲.srt").decode("utf-8")
+        assert "这是同名视频" in zf.read("第一讲 (2).srt").decode("utf-8")
+
+
+def test_export_batch_supports_all_formats(client):
+    """批量导出应覆盖 srt / vtt / txt / json 四种格式。"""
+    _inject_done_job(client, "clip.mp4")
+    for fmt, marker in [("srt", "-->"), ("vtt", "WEBVTT"), ("txt", "你好"), ("json", '"text": "你好"')]:
+        r = client.post("/api/jobs/export-batch", json={"job_ids": ["cjk"], "format": fmt})
+        assert r.status_code == 200
+        with zipfile.ZipFile(io.BytesIO(r.content)) as zf:
+            assert zf.namelist() == [f"clip.{fmt}"]
+            assert marker in zf.read(f"clip.{fmt}").decode("utf-8")
+
+
+def test_export_batch_validation_errors(client):
+    r = client.post("/api/jobs/export-batch", json={"job_ids": ["cjk"], "format": "xml"})
+    assert r.status_code == 400
+    assert r.json()["error"]["code"] == "bad_format"
+
+    r = client.post("/api/jobs/export-batch", json={"job_ids": [], "format": "srt"})
+    assert r.status_code == 400
+    assert r.json()["error"]["code"] == "empty_batch"
+
+    r = client.post("/api/jobs/export-batch", json={"job_ids": ["missing"], "format": "srt"})
+    assert r.status_code == 404
+    assert r.json()["error"]["code"] == "not_found"
+
+
+def test_export_batch_skips_inflight_and_sanitizes_zip_names(client):
+    """未完成任务应被跳过，且 ZIP 条目名必须剥离路径、非法字符与 Windows 保留设备名。"""
+    mgr = client.app.state.jobs
+    mgr.jobs["running"] = Job(
+        id="running",
+        filename="still_running.mp4",
+        status=JobStatus.asr,
+        segments=[Segment(start_ms=0, end_ms=1000, text="不应导出")],
+    )
+    mgr.jobs["weird"] = Job(
+        id="weird",
+        filename=r"..\dir\bad:name?.mp4",
+        status=JobStatus.done,
+        segments=[Segment(start_ms=0, end_ms=1000, text="安全条目")],
+    )
+    mgr.jobs["reserved"] = Job(
+        id="reserved",
+        filename="CON.mp4",
+        status=JobStatus.done,
+        segments=[Segment(start_ms=0, end_ms=1000, text="保留名条目")],
+    )
+    r = client.post(
+        "/api/jobs/export-batch",
+        json={"job_ids": ["running", "weird", "reserved"], "format": "srt"},
+    )
+    assert r.status_code == 200
+    assert r.headers["x-exported-count"] == "2"
+    with zipfile.ZipFile(io.BytesIO(r.content)) as zf:
+        assert zf.namelist() == ["bad_name_.srt", "_CON.srt"]
+        assert "安全条目" in zf.read("bad_name_.srt").decode("utf-8")
+        assert "保留名条目" in zf.read("_CON.srt").decode("utf-8")
+
+
+def test_model_download_retry_resets_stale_error_for_ws(client, monkeypatch):
+    """下载失败后重试时，先 POST 再连 WS 不得收到上一次失败的残留 error。"""
+    import threading
+
+    mgr = client.app.state.models
+    default_id = client.get("/api/models").json()["default_id"]
+    client.app.state.jobs.model_status[default_id] = {
+        "type": "error",
+        "code": "download_failed",
+        "message": "旧错误",
+    }
+    release = threading.Event()
+
+    def _fake_download(model_id, progress=None):
+        release.wait(timeout=2.0)
+
+    monkeypatch.setattr(mgr, "download_onnx", _fake_download)
+
+    r = client.post(f"/api/models/{quote(default_id, safe='')}/download")
+    assert r.status_code == 200
+    assert client.app.state.jobs.model_status[default_id] == {"type": "downloading"}
+
+    with client.websocket_connect(f"/ws/models/{quote(default_id, safe='')}") as ws:
+        release.set()
+        ev = ws.receive_json()
+        assert ev == {"type": "done"}

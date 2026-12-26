@@ -1,10 +1,12 @@
 """REST + WebSocket 路由（§7）。"""
 from __future__ import annotations
 
+import io
 import re
 import shutil
 import threading
 import uuid
+import zipfile
 from pathlib import Path
 from urllib.parse import quote
 
@@ -15,7 +17,7 @@ from .. import __version__
 from ..config import MAX_UPLOAD_MB, jobs_dir
 from ..models import DEFAULT_MODEL_ID, ModelManager, get_model
 from ..models.registry import ASR_MODELS
-from ..schemas import JobOptions
+from ..schemas import BatchExportRequest, JobOptions, JobStatus
 from ..subtitle import EXPORT_FORMATS, export_segments
 
 router = APIRouter(prefix="/api")
@@ -37,6 +39,21 @@ def _content_disposition(stem: str, ext: str) -> str:
     filename = f"{stem or 'subtitle'}.{ext}"
     quoted = quote(filename, safe="")
     return f'attachment; filename="{safe_stem}.{ext}"; filename*=UTF-8\'\'{quoted}'
+
+
+_WIN_RESERVED_STEM = re.compile(r"^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$", re.IGNORECASE)
+
+
+def _safe_zip_stem(filename: str) -> str:
+    """去掉可能残留的路径分隔符、控制字符与 Windows 保留设备名，避免 ZIP 条目异常或解压失败。"""
+    normalized = filename.replace("\\", "/")
+    stem = Path(normalized).stem.strip()
+    stem = re.sub(r'[\x00-\x1f<>:"/\\|?*]+', "_", stem).strip(" .")
+    if not stem:
+        return "subtitle"
+    if _WIN_RESERVED_STEM.match(stem):
+        return f"_{stem}"
+    return stem
 
 
 # ---- health ----
@@ -183,6 +200,57 @@ async def create_job(
         return _err("busy", "正在实时转写，请先停止录音，再转写文件。", 409)
     job = mgr.create(safe_name, dest, options)
     return {"job_id": job.id}
+
+
+@router.post("/jobs/export-batch")
+async def export_batch(payload: BatchExportRequest, request: Request):
+    fmt = payload.format.lower()
+    if fmt not in EXPORT_FORMATS:
+        return _err("bad_format", "不支持这种格式。", 400, detail=payload.format)
+    if not payload.job_ids:
+        return _err("empty_batch", "没有可导出的已完成任务。", 400)
+
+    mgr = request.app.state.jobs
+    _, ext = EXPORT_FORMATS[fmt]
+    seen_ids: set[str] = set()
+    exportable = []
+    missing = 0
+    for jid in payload.job_ids:
+        if not jid or jid in seen_ids:
+            continue
+        seen_ids.add(jid)
+        job = mgr.get(jid)
+        if not job:
+            missing += 1
+            continue
+        if job.status == JobStatus.done and job.segments:
+            exportable.append(job)
+
+    if not exportable:
+        if missing > 0:
+            return _err("not_found", "任务已过期或后台已重启，请重新转写。", 404)
+        return _err("empty_batch", "没有可导出的字幕内容。", 400)
+
+    buf = io.BytesIO()
+    used_names: set[str] = set()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for job in exportable:
+            stem = _safe_zip_stem(job.filename)
+            candidate = f"{stem}.{ext}"
+            seq = 2
+            while candidate.lower() in used_names:
+                candidate = f"{stem} ({seq}).{ext}"
+                seq += 1
+            used_names.add(candidate.lower())
+            body = export_segments(job.segments, fmt)
+            zf.writestr(candidate, body.encode("utf-8"))
+
+    headers = {
+        "Content-Disposition": _content_disposition(f"subtitles-{fmt}", "zip"),
+        "X-Exported-Count": str(len(exportable)),
+        "X-Missing-Count": str(missing),
+    }
+    return Response(content=buf.getvalue(), media_type="application/zip", headers=headers)
 
 
 @router.get("/jobs/{job_id}")

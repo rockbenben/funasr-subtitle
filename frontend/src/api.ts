@@ -99,6 +99,7 @@ export interface CreateJobOptions {
 export async function createJob(
   file: File,
   opts: CreateJobOptions,
+  signal?: AbortSignal,
 ): Promise<{ job_id: string }> {
   const form = new FormData();
   form.append("file", file);
@@ -112,7 +113,7 @@ export async function createJob(
   form.append("itn", opts.itn ? "true" : "false");
   form.append("punctuation", opts.punctuation);
 
-  const res = await fetch("/api/jobs", { method: "POST", body: form });
+  const res = await fetch("/api/jobs", { method: "POST", body: form, signal });
   if (!res.ok) return parseError(res);
   return res.json() as Promise<{ job_id: string }>;
 }
@@ -127,6 +128,82 @@ export function cancelJob(jobId: string): Promise<{ ok: boolean }> {
 
 export function exportUrl(jobId: string, format: ExportFormat): string {
   return `/api/jobs/${encodeURIComponent(jobId)}/export?format=${format}`;
+}
+
+export function triggerBlobDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+export function parseDownloadFilename(
+  disposition: string | null,
+  fallback: string,
+): string {
+  if (!disposition) return fallback;
+  const star = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(disposition);
+  if (star?.[1]) {
+    try {
+      const decoded = decodeURIComponent(star[1].trim()).trim();
+      if (decoded) return decoded;
+    } catch {
+      // 回退到普通 filename 或调用方默认值。
+    }
+  }
+  const plain = /filename\s*=\s*"([^"]+)"|filename\s*=\s*([^;\s]+)/i.exec(disposition);
+  return (plain?.[1] || plain?.[2] || fallback).trim() || fallback;
+}
+
+export async function exportJobFile(
+  jobId: string,
+  format: ExportFormat,
+  sourceFilename: string,
+): Promise<{ blob: Blob; filename: string }> {
+  const res = await fetch(exportUrl(jobId, format));
+  if (!res.ok) return parseError(res);
+  const blob = await res.blob();
+  const stem = sourceFilename.replace(/\.[^.]+$/, "").trim() || "subtitle";
+  const filename = parseDownloadFilename(
+    res.headers.get("Content-Disposition"),
+    `${stem}.${format}`,
+  );
+  return { blob, filename };
+}
+
+export interface BatchExportResult {
+  blob: Blob;
+  filename: string;
+  exportedCount: number;
+  missingCount: number;
+}
+
+export async function exportBatch(
+  jobIds: string[],
+  format: ExportFormat,
+): Promise<BatchExportResult> {
+  const res = await fetch("/api/jobs/export-batch", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ job_ids: jobIds, format }),
+  });
+  if (!res.ok) return parseError(res);
+  const blob = await res.blob();
+  const exportedRaw = Number(res.headers.get("X-Exported-Count") ?? "");
+  const missingRaw = Number(res.headers.get("X-Missing-Count") ?? "");
+  return {
+    blob,
+    filename: parseDownloadFilename(
+      res.headers.get("Content-Disposition"),
+      `subtitles-${format}.zip`,
+    ),
+    exportedCount: Number.isFinite(exportedRaw) && exportedRaw > 0 ? exportedRaw : jobIds.length,
+    missingCount: Number.isFinite(missingRaw) && missingRaw > 0 ? missingRaw : 0,
+  };
 }
 
 export function shutdown(): Promise<{ ok: boolean }> {

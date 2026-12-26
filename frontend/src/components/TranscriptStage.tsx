@@ -9,7 +9,11 @@ import {
   PauseOutlined,
   PlusOutlined,
 } from "@ant-design/icons";
-import { exportUrl } from "../api";
+import {
+  exportJobFile,
+  SubtitleApiError,
+  triggerBlobDownload,
+} from "../api";
 import { formatTimestamp } from "../format";
 import type { ExportFormat, Job, Segment } from "../types";
 
@@ -22,6 +26,7 @@ interface Props {
   notice?: string | null;
   noticeDetail?: string | null;
   paramSummary: string;
+  embedded?: boolean;
   onOpenSettings: () => void;
   onNewTask: () => void;
 }
@@ -33,16 +38,19 @@ export default function TranscriptStage({
   notice,
   noticeDetail,
   paramSummary,
+  embedded = false,
   onOpenSettings,
   onNewTask,
 }: Props) {
   const { message } = AntApp.useApp();
   const [copied, setCopied] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [showFade, setShowFade] = useState(false);
   const [playingIdx, setPlayingIdx] = useState<number | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const stopTimer = useRef<number | null>(null);
+  const copyTimer = useRef<number | null>(null);
 
   const isLiveResult = Boolean(job.source && job.source !== "file");
   const fullText = useMemo(() => job.segments.map((s) => s.text).join("\n"), [job.segments]);
@@ -63,7 +71,23 @@ export default function TranscriptStage({
     setPlayingIdx(null);
   }, []);
 
-  useEffect(() => stopAudio, [stopAudio]);
+  const clearCopyTimer = useCallback(() => {
+    if (copyTimer.current !== null) {
+      window.clearTimeout(copyTimer.current);
+      copyTimer.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    stopAudio();
+    clearCopyTimer();
+    setCopied(false);
+    if (listRef.current) listRef.current.scrollTop = 0;
+    return () => {
+      stopAudio();
+      clearCopyTimer();
+    };
+  }, [clearCopyTimer, job.id, stopAudio]);
 
   const playCue = useCallback(
     (idx: number) => {
@@ -108,28 +132,38 @@ export default function TranscriptStage({
   }, [job.id, job.segments.length]);
 
   const triggerDownload = useCallback(
-    (fmt: ExportFormat) => {
-      const link = document.createElement("a");
-      link.href = exportUrl(job.id, fmt);
-      link.download = "";
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      message.info(`已开始下载 .${fmt}`);
+    async (fmt: ExportFormat) => {
+      if (exporting) return;
+      setExporting(true);
+      try {
+        const { blob, filename } = await exportJobFile(job.id, fmt, job.filename);
+        triggerBlobDownload(blob, filename);
+        message.info(`已开始下载 .${fmt}`);
+      } catch (e) {
+        message.error(
+          e instanceof SubtitleApiError ? e.message : "导出失败，请重试。",
+        );
+      } finally {
+        setExporting(false);
+      }
     },
-    [job.id, message],
+    [exporting, job.filename, job.id, message],
   );
 
   const copyAll = useCallback(async () => {
     try {
       await navigator.clipboard.writeText(fullText);
+      clearCopyTimer();
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
+      copyTimer.current = window.setTimeout(() => {
+        copyTimer.current = null;
+        setCopied(false);
+      }, 2000);
       message.success(`已复制 ${job.segments.length} 句`);
     } catch {
       message.error("复制失败，请重试");
     }
-  }, [fullText, job.segments.length, message]);
+  }, [clearCopyTimer, fullText, job.segments.length, message]);
 
   const moreFormats: MenuProps["items"] = [
     { key: "vtt", label: "导出 .vtt（WebVTT 字幕）" },
@@ -139,17 +173,26 @@ export default function TranscriptStage({
 
   const onMenuClick: MenuProps["onClick"] = ({ key }) => {
     if (key === "vtt" || key === "txt" || key === "json") {
-      triggerDownload(key);
+      void triggerDownload(key);
     }
   };
 
   return (
-    <section className="transcript-stage" aria-label="字幕结果">
+    <section
+      className={`transcript-stage${embedded ? " is-embedded" : ""}`}
+      aria-label="字幕结果"
+    >
       <header className="transcript-toolbar">
         <div className="transcript-meta">
-          <h1 className="transcript-filename" title={job.filename}>
-            {job.filename}
-          </h1>
+          {embedded ? (
+            <h2 className="transcript-filename" title={job.filename}>
+              {job.filename}
+            </h2>
+          ) : (
+            <h1 className="transcript-filename" title={job.filename}>
+              {job.filename}
+            </h1>
+          )}
           <span className="transcript-count">
             {job.segments.length} 句{restored ? " · 已恢复" : ""}
           </span>
@@ -162,15 +205,16 @@ export default function TranscriptStage({
               color="primary"
               variant="solid"
               icon={<DownloadOutlined />}
+              loading={exporting}
               disabled={job.segments.length === 0}
-              onClick={() => triggerDownload("srt")}
+              onClick={() => void triggerDownload("srt")}
             >
               导出 .srt
             </Button>
             <Dropdown
               menu={{ items: moreFormats, onClick: onMenuClick }}
               trigger={["click"]}
-              disabled={job.segments.length === 0}
+              disabled={job.segments.length === 0 || exporting}
             >
               <Button
                 className="split-export-more"
@@ -190,9 +234,11 @@ export default function TranscriptStage({
             {copied ? "已复制" : "复制"}
           </Button>
 
-          <Button icon={<PlusOutlined />} onClick={onNewTask}>
-            {isLiveResult ? "重新收音" : "新文件"}
-          </Button>
+          {!embedded && (
+            <Button icon={<PlusOutlined />} onClick={onNewTask}>
+              {isLiveResult ? "重新收音" : "新文件"}
+            </Button>
+          )}
         </div>
       </header>
 
@@ -232,9 +278,11 @@ export default function TranscriptStage({
                 ? "本次未识别到人声，请检查声音来源后重试。"
                 : "未检测到人声。可能是静音、纯音乐或文件缺少音轨。"}
             </span>
-            <Button size="small" onClick={onNewTask}>
-              {isLiveResult ? "返回实时字幕" : "换个文件"}
-            </Button>
+            {!embedded && (
+              <Button size="small" onClick={onNewTask}>
+                {isLiveResult ? "返回实时字幕" : "换个文件"}
+              </Button>
+            )}
           </div>
         ) : (
           job.segments.map((seg: Segment, idx) => {

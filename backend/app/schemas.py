@@ -130,6 +130,11 @@ class CreateJobResponse(BaseModel):
     job_id: str
 
 
+class BatchExportRequest(BaseModel):
+    job_ids: list[str]
+    format: str = "srt"
+
+
 class OkResponse(BaseModel):
     ok: bool = True
 
