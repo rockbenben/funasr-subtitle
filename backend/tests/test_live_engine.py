@@ -38,10 +38,10 @@ def test_streaming_onnx_needs_decoder_and_frontend_files(tmp_path):
     spec = STREAMING_PARAFORMER
     model = tmp_path / spec.repo
     model.mkdir(parents=True)
-    (model / "model_quant.onnx").touch()
+    (model / "model_quant.onnx").write_bytes(b"x")
     assert not manager.is_downloaded(spec.id)
     for filename in spec.required_files:
-        (model / filename).touch()
+        (model / filename).write_bytes(b"x")
     assert manager.is_downloaded(spec.id)
     assert manager._full_parts(spec) == [(spec.full_repo, spec.full_size_mb)]
 

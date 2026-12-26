@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from ..models import get_model
 from ..models.registry import STREAMING_PARAFORMER
 from ..schemas import JobOptions
-from .routes import _model_ready
+from .models import _model_ready
 
 
 def register_live_ws(app) -> None:

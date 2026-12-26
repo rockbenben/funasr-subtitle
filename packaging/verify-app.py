@@ -13,8 +13,15 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 
+def post(url: str, *, data: bytes | None = None, content_type: str | None = None) -> Request:
+    headers = {"X-FunASR-Subtitle": "1"}
+    if content_type:
+        headers["Content-Type"] = content_type
+    return Request(url, method="POST", data=data, headers=headers)
+
+
 def check_inference(base: str, fixture: Path, model_id: str) -> None:
-    with urlopen(Request(base + f"/api/models/{quote(model_id, safe='')}/download", method="POST"),
+    with urlopen(post(base + f"/api/models/{quote(model_id, safe='')}/download"),
                  timeout=30):
         pass
     deadline = time.monotonic() + 900
@@ -30,8 +37,7 @@ def check_inference(base: str, fixture: Path, model_id: str) -> None:
     body = (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="sample_zh.wav"\r\n'
             'Content-Type: audio/wav\r\n\r\n').encode() + fixture.read_bytes()
     body += f"\r\n--{boundary}--\r\n".encode()
-    request = Request(base + "/api/jobs", data=body,
-                      headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
+    request = post(base + "/api/jobs", data=body, content_type=f"multipart/form-data; boundary={boundary}")
     with urlopen(request, timeout=30) as response:
         job_id = json.load(response)["job_id"]
     deadline = time.monotonic() + 300
@@ -90,7 +96,7 @@ def verify(app: Path, variant: str, *, inference: bool = False) -> None:
             if inference:
                 fixture = Path(__file__).resolve().parents[1] / "backend/tests/fixtures/sample_zh.wav"
                 check_inference(base, fixture, models["default_id"])
-            with urlopen(Request(base + "/api/shutdown", method="POST"), timeout=5):
+            with urlopen(post(base + "/api/shutdown"), timeout=5):
                 pass
             proc.wait(timeout=15)
             assert proc.returncode == 0, proc.returncode

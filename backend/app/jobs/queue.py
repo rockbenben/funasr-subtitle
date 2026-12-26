@@ -13,8 +13,8 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import queue as _queue
-import shutil
 import threading
 import traceback
 import uuid
@@ -26,7 +26,7 @@ from typing import ClassVar
 
 import numpy as np
 
-from ..config import ENGINE_CACHE_SIZE, MAX_CUE_MS, MAX_JOBS, jobs_dir
+from ..config import ENGINE_CACHE_SIZE, MAX_CUE_MS, MAX_JOBS
 from ..engine import build_engine
 from ..engine.live import LiveEngine
 from ..media import DecodeCancelled, DecodeError, decode_to_16k_mono
@@ -100,6 +100,7 @@ class JobManager:
         self._engine_lock = threading.Lock()
         self._worker: threading.Thread | None = None
         self._stop = threading.Event()
+        self._submission_lock = threading.Lock()
 
     # ---- 生命周期 ----
     def start(self, loop: asyncio.AbstractEventLoop) -> None:
@@ -109,7 +110,8 @@ class JobManager:
             self._worker.start()
 
     def stop(self) -> None:
-        self._stop.set()
+        with self._submission_lock:
+            self._stop.set()
         # 取消所有在途任务，让当前 job 的解码/推理尽快中断。
         # 用快照遍历：worker 线程可能并发 pop _cancels（终态清理），避免「dict 遍历中改大小」。
         for ev in list(self._cancels.values()):
@@ -121,15 +123,18 @@ class JobManager:
 
     # ---- 提交/查询/取消 ----
     def create(self, filename: str, input_path: Path, options: JobOptions) -> Job:
-        job_id = uuid.uuid4().hex[:12]
-        job = Job(id=job_id, filename=filename, status=JobStatus.queued,
-                  options=options, percent=0.0)
-        self.jobs[job_id] = job
-        self._cancels[job_id] = threading.Event()
-        # 记录输入路径
-        self._inputs[job_id] = input_path
-        self._q.put(job_id)
-        return job
+        with self._submission_lock:
+            if self._stop.is_set():
+                raise RuntimeError("Worker is stopping")
+            job_id = uuid.uuid4().hex[:12]
+            job = Job(id=job_id, filename=filename, status=JobStatus.queued,
+                      options=options, percent=0.0)
+            self.jobs[job_id] = job
+            self._cancels[job_id] = threading.Event()
+            # 记录输入路径
+            self._inputs[job_id] = input_path
+            self._q.put(job_id)
+            return job
 
     def get(self, job_id: str) -> Job | None:
         return self.jobs.get(job_id)
@@ -271,6 +276,12 @@ class JobManager:
 
     # ---- worker ----
     def _run(self) -> None:
+        try:
+            self._process_queue()
+        finally:
+            self._discard_pending()
+
+    def _process_queue(self) -> None:
         while not self._stop.is_set():
             item = self._q.get()
             if self._stop.is_set() or not item:
@@ -399,7 +410,7 @@ class JobManager:
         每个 Job 常驻全部 segments，长会话下不设限会无限增长。
         只裁剪 done/error——排队中/执行中的任务绝不丢，否则 get() 会让 UI 误报
         「任务不存在，可能后台已经重启」。dict 保持插入序（= 创建序），从头丢弃即可。
-        被裁掉的任务再导出时按既有逻辑回 404（见 routes.export_job）。
+        被裁掉的任务再导出时按既有逻辑回 404（见 exports.export_job）。
         """
         overflow = len(self.jobs) - MAX_JOBS
         if overflow <= 0:
@@ -420,15 +431,19 @@ class JobManager:
         p = self._inputs.pop(job_id, None)
         if p:
             try:
-                shutil.rmtree(Path(p).parent, ignore_errors=True)
-            except Exception:  # noqa: BLE001
-                pass
+                p.unlink(missing_ok=True)
+                p.parent.rmdir()
+            except OSError:
+                logging.getLogger(__name__).warning("Cannot clean upload for %s", job_id, exc_info=True)
         # jobs 里只剩「终态且未超上限」的部分，长会话不再无限堆积 segments。
         self._prune_jobs()
 
     # ---- 清理 ----
     def cleanup(self) -> None:
-        root = jobs_dir()
-        for d in root.glob("*"):
-            if d.is_dir():
-                shutil.rmtree(d, ignore_errors=True)
+        if not self._worker or not self._worker.is_alive():
+            self._discard_pending()
+
+    def _discard_pending(self) -> None:
+        # 只处理本实例登记过的上传，绝不遍历其他实例正在使用的目录。
+        for job_id in list(self._inputs):
+            self._cleanup_input(job_id)

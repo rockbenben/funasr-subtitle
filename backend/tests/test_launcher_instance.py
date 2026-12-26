@@ -1,5 +1,6 @@
 """双击启动器：已有实例时直接打开旧页面，不再起第二个服务。"""
 import json
+import socket
 import subprocess
 import sys
 import threading
@@ -10,6 +11,7 @@ from typing import ClassVar
 
 import pytest
 
+from app import main
 from app.main import _running_instance_url
 
 
@@ -107,3 +109,39 @@ def test_instance_lock_is_atomic_across_processes():
         holder.wait(timeout=5)
         if holder.stdout is not None:
             holder.stdout.close()
+
+
+def test_launcher_holds_fallback_socket_until_server_started(monkeypatch):
+    import uvicorn
+
+    opened = threading.Event()
+    urls = []
+
+    def open_url(url):
+        urls.append(url)
+        opened.set()
+
+    def serve(server, *, sockets):
+        (sock,) = sockets
+        address = sock.getsockname()
+        assert address[0] == "127.0.0.1"
+        assert address[1] != busy_port
+        with socket.socket() as contender, pytest.raises(OSError):
+            contender.bind(address)
+        assert not opened.is_set()
+        server.started = True
+        assert opened.wait(3)
+        assert urls == [f"http://127.0.0.1:{address[1]}"]
+
+    bind = main._bind_server_socket
+    with socket.socket() as busy:
+        busy.bind(("127.0.0.1", 0))
+        busy_port = busy.getsockname()[1]
+        monkeypatch.setattr(main, "_acquire_instance_lock", lambda: True)
+        monkeypatch.setattr(main, "_running_instance_url", lambda: None)
+        monkeypatch.setattr(main, "_bind_server_socket", lambda: bind(busy_port))
+        monkeypatch.setattr(main, "_start_tray", lambda *_: None)
+        monkeypatch.setattr(main.webbrowser, "open", open_url)
+        monkeypatch.setattr(main, "app", main.create_app())
+        monkeypatch.setattr(uvicorn.Server, "run", serve)
+        main.run()

@@ -1,6 +1,5 @@
 """API 冒烟测试：不触发真实模型推理，只验证路由/契约形状。"""
 import io
-import tempfile
 import time
 import zipfile
 from urllib.parse import quote
@@ -11,14 +10,16 @@ from fastapi.testclient import TestClient
 from app.main import create_app
 from app.schemas import Job, JobStatus, Segment, Word
 
+LOCAL_HEADERS = {"host": "localhost", "origin": "http://localhost", "x-funasr-subtitle": "1"}
+
 
 @pytest.fixture()
-def client(monkeypatch):
+def client(monkeypatch, tmp_path):
     # 用临时数据目录隔离，避免污染真实 %LOCALAPPDATA%\funasr-subtitle
-    monkeypatch.setenv("FUNASR_SUBTITLE_DATA_DIR", tempfile.mkdtemp(prefix="fs_test_"))
+    monkeypatch.setenv("FUNASR_SUBTITLE_DATA_DIR", str(tmp_path))
     # 本机若设了全局缓存根，会绕过上面的临时目录；测试里显式清掉
     monkeypatch.delenv("MODELSCOPE_CACHE", raising=False)
-    with TestClient(create_app()) as c:
+    with TestClient(create_app(), headers=LOCAL_HEADERS) as c:
         yield c
 
 
@@ -106,15 +107,15 @@ def test_onnx_panel_requires_vad_after_asr_download(client, monkeypatch):
     mgr = client.app.state.models
     asr = mgr.root / SENSEVOICE.repo
     asr.mkdir(parents=True)
-    (asr / "model_quant.onnx").touch()
+    (asr / "model_quant.onnx").write_bytes(b"x")
     for name, _ in SENSEVOICE.aux_files:
-        (asr / name).touch()
+        (asr / name).write_bytes(b"x")
     default = next(m for m in client.get("/api/models").json()["models"] if m["id"] == SENSEVOICE.id)
     assert not default["downloaded"]
     assert default["size_mb"] == SENSEVOICE.size_mb + VAD_MODEL.size_mb
     vad = mgr.root / VAD_MODEL.repo
     vad.mkdir(parents=True)
-    (vad / "model_quant.onnx").touch()
+    (vad / "model_quant.onnx").write_bytes(b"x")
     default = next(m for m in client.get("/api/models").json()["models"] if m["id"] == SENSEVOICE.id)
     assert default["downloaded"]
 
@@ -389,3 +390,27 @@ def test_patch_segments_validation_and_atomicity(client):
     r = client.patch("/api/jobs/done1/segments", json={"edits": [{"index": 0, "text": "   "}]})
     assert r.status_code == 400 and r.json()["error"]["code"] == "empty_text"
     assert mgr.jobs["done1"].segments[0].text == "原句"
+
+
+def test_upload_cleanup_on_failure(client, monkeypatch):
+    import errno
+
+    from app.config import jobs_dir
+
+    root = jobs_dir()
+    files = {"file": ("sample.wav", b"data")}
+    empty = client.post("/api/jobs", files={"file": ("empty.wav", b"")})
+    assert empty.json()["error"]["code"] == "empty_upload"
+
+    def fail(*args):
+        raise OSError(errno.ENOSPC, "disk full")
+
+    monkeypatch.setattr(client.app.state.jobs, "create", fail)
+    response = client.post("/api/jobs", files=files)
+    assert response.status_code == 507
+    assert response.json()["error"]["code"] == "no_space"
+    assert "disk full" in response.json()["error"]["detail"]
+    monkeypatch.setattr("app.api.jobs.MAX_UPLOAD_MB", 1)
+    large = {"file": ("large.wav", b"x" * (1024 * 1024 + 1))}
+    assert client.post("/api/jobs", files=large).status_code == 413
+    assert not list(root.iterdir())

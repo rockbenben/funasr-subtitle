@@ -104,6 +104,8 @@
 
 ## 🛠️ 开发
 
+服务接受 `127.0.0.1`、`localhost` 和 `[::1]` 主机名。写请求须带 `X-FunASR-Subtitle: 1`，若提供 `Origin` 则必须与页面同源。WebSocket 必须提供同源 `Origin`，包括端口。开发时通过 Vite 的相对路径访问接口。
+
 **环境**：Windows · Python 3.11（`pyproject.toml` 钉的是 `>=3.11,<3.12`）· Node 24（CI 跑的就是 24；`npm run test:live` 直接 import `.ts`，要 Node ≥22.6 的类型剥离支持）
 
 ```powershell
@@ -142,6 +144,14 @@ cd ..\frontend
 npm run build          # tsc -b && vite build，类型错误直接失败
 npm run check:contrast # WCAG AA 对比度守护
 npm run test:live      # AudioWorklet 分块 / 字幕小窗合同测试（node --test，CI 也跑）
+```
+
+浏览器回归测试使用构建好的前端、真实 FFmpeg 和模拟推理。先在 `frontend` 执行 `npm run build`，再在 `backend` 执行以下命令。
+
+```powershell
+.\.venv\Scripts\python -m pip install playwright
+.\.venv\Scripts\python -m playwright install chromium
+.\.venv\Scripts\python -m pytest -q tests/browser_smoke.py
 ```
 
 > 解码层测试需要真实的 `ffmpeg` / `ffprobe`；需要真实模型推理的用例只在模型已缓存时运行，否则自动 skip（CI 里就是 skip 的）。CI 定义见 [`.github/workflows/ci.yml`](./.github/workflows/ci.yml)：后端在 Ubuntu + Windows 双平台跑 ruff + pytest（`test_packaging_media.py` 只在 Windows 跑），前端跑类型检查 / 构建 / 对比度 / `test:live`。CI 只装 `[dev]` 那套轻依赖，不装 `[onnx]`（几百 MB），所以需要真实推理的用例在 CI 里是 skip 的。

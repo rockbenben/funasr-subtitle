@@ -89,8 +89,21 @@ def _snapshot(
             return Path(snapshot_download(repo, **legacy))
 
 
+def _usable(path: Path) -> bool:
+    try:
+        return path.is_file() and path.stat().st_size > 0
+    except OSError:
+        return False
+
+
+def _has_onnx_files(d: Path, spec: ModelSpec) -> bool:
+    return (all(_usable(d / name) for name in (_ONNX_MAIN, *spec.required_files))
+            and all(_usable(d / name) for name, _ in spec.aux_files)
+            and all(_usable(d / dst) for _, dst in spec.local_copies))
+
+
 def _has_full_files(d: Path) -> bool:
-    return all((d / name).exists() for name in _FULL_REQUIRED)
+    return all(_usable(d / name) for name in _FULL_REQUIRED)
 
 
 @contextlib.contextmanager
@@ -150,25 +163,16 @@ class ModelManager:
     def local_dir(self, model_id: str) -> Path:
         """模型实际所在目录：平铺目录优先，其次新布局快照；都没有则返回平铺默认位置。"""
         spec = get_model(model_id)
-        found = self._find_dir(spec.repo, lambda d: (d / _ONNX_MAIN).is_file())
-        return found or (self.root / spec.repo)
+        candidates = self._candidates(spec.repo)
+        for d in candidates:
+            if _has_onnx_files(d, spec):
+                return d
+        # 允许在缺辅助文件的已有快照中补齐，避免重新下载整个模型。
+        return next((d for d in candidates if _usable(d / _ONNX_MAIN)), self.root / spec.repo)
 
     def is_downloaded(self, model_id: str) -> bool:
         spec = get_model(model_id)
-        d = self.local_dir(model_id)
-        if not (d / _ONNX_MAIN).is_file():
-            return False
-        if not all((d / name).is_file() for name in spec.required_files):
-            return False
-        # 辅助文件（如 SenseVoice 的 bpe 词表）也必须就位
-        for fname, _src in spec.aux_files:
-            if not (d / fname).exists():
-                return False
-        # 目录内复制文件（如 contextual 的 model_eb_quant.onnx）也必须就位
-        for _src, dst in spec.local_copies:
-            if not (d / dst).exists():
-                return False
-        return True
+        return self._find_dir(spec.repo, lambda d: _has_onnx_files(d, spec)) is not None
 
     def ensure_dir(self, model_id: str) -> Path:
         """返回本地模型目录；若缺失则同步下载（无进度回调）。"""
@@ -256,6 +260,8 @@ class ModelManager:
         self._fetch_aux_files(spec, target)
         # 目录内复制/改名（§M8：contextual 的 model_eb_quant.onnx）
         self._make_local_copies(spec, target)
+        if not self.is_downloaded(model_id):
+            raise RuntimeError(f"download incomplete for {model_id}")
 
         if progress:
             got = _dir_size(target)
@@ -269,15 +275,15 @@ class ModelManager:
 
         for fname, src_repo in spec.aux_files:
             dst = target / fname
-            if dst.exists():
+            if _usable(dst):
                 continue
             target.mkdir(parents=True, exist_ok=True)
             # local_dir + allow：辅助文件直接落进模型目录；旧版忽略 local_dir 时退回复制。
             src_dir = _snapshot(src_repo, self.root, target, allow=[fname])
-            if dst.exists():
+            if _usable(dst):
                 continue
             src = src_dir / fname
-            if src.exists():
+            if _usable(src):
                 shutil.copy2(src, dst)
             else:
                 raise RuntimeError(
@@ -290,9 +296,9 @@ class ModelManager:
 
         for src_name, dst_name in spec.local_copies:
             src, dst = target / src_name, target / dst_name
-            if dst.exists():
+            if _usable(dst):
                 continue
-            if src.exists():
+            if _usable(src):
                 shutil.copy2(src, dst)
             else:
                 raise RuntimeError(
@@ -322,7 +328,7 @@ class ModelManager:
         self, repo: str, required: tuple[str, ...] = _FULL_REQUIRED
     ) -> Path | None:
         """定位已缓存的完整版仓库目录（兼容平铺 / 新快照 / 旧布局），缺文件返回 None。"""
-        return self._find_dir(repo, lambda d: all((d / name).exists() for name in required))
+        return self._find_dir(repo, lambda d: all(_usable(d / name) for name in required))
 
     def full_downloaded(self, model_id: str) -> bool:
         """完整后端「模型已就位」的判据：_full_parts 里每个 pt 仓库都含 model.pt + config.yaml。"""

@@ -165,3 +165,21 @@ def test_engine_cache_does_not_evict_in_use(emgr):
     live = emgr._get_engine("a")
     # live 仍在缓存中，可被再次取到
     assert emgr._get_engine("a") is live
+
+
+def test_shutdown_removes_only_owned_uploads(tmp_path, monkeypatch):
+    from app.config import jobs_dir
+    from app.schemas import JobOptions
+
+    monkeypatch.setenv("FUNASR_SUBTITLE_DATA_DIR", str(tmp_path))
+    mgr = JobManager()
+    own, other = (jobs_dir() / name / "input.wav" for name in ("own", "other"))
+    for path in (own, other):
+        path.parent.mkdir()
+        path.write_bytes(b"sample")
+    mgr.create(own.name, own, JobOptions())
+    mgr.stop()
+    mgr.cleanup()
+    mgr.cleanup()
+    assert not own.parent.exists()
+    assert other.read_bytes() == b"sample"

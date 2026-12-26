@@ -16,17 +16,20 @@ import sys
 import threading
 import time
 import webbrowser
-from contextlib import asynccontextmanager
+from collections.abc import Iterator
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
+from .api.errors import _err
+from .api.events import register_ws
 from .api.live import register_live_ws
-from .api.routes import register_ws, router
+from .api.local import LocalAccess
+from .api.routes import router
 from .config import DEFAULT_PORT, bundle_dir, is_frozen
 from .jobs import JobManager
 from .models import ModelManager
@@ -53,11 +56,13 @@ async def _lifespan(app: FastAPI):
     finally:
         with contextlib.suppress(Exception):
             app.state.jobs.stop()
+        app.state.jobs.cleanup()
 
 
 def create_app() -> FastAPI:
     app = FastAPI(title="funasr-subtitle", version=__version__, lifespan=_lifespan)
 
+    app.add_middleware(LocalAccess)
     app.state.jobs = JobManager()
     app.state.models = ModelManager()
     app.state._server = None
@@ -80,17 +85,11 @@ def create_app() -> FastAPI:
     # 统一错误响应 {error:{code,message[,detail]}}（§7）：message 给人看，detail 放原文。
     @app.exception_handler(RequestValidationError)
     async def _validation(_req: Request, exc: RequestValidationError):
-        return JSONResponse(status_code=422,
-                            content={"error": {"code": "validation_error",
-                                               "message": "请求内容不完整，请重试。",
-                                               "detail": str(exc.errors())}})
+        return _err("validation_error", "请求内容不完整，请重试。", 422, detail=str(exc.errors()))
 
     @app.exception_handler(Exception)
     async def _unhandled(_req: Request, exc: Exception):
-        return JSONResponse(status_code=500,
-                            content={"error": {"code": "internal_error",
-                                               "message": "后台出错了，请重试；还不行就重启程序。",
-                                               "detail": str(exc)}})
+        return _err("internal_error", "后台出错了，请重试；还不行就重启程序。", 500, detail=str(exc))
 
     # 路由
     app.include_router(router)
@@ -172,18 +171,19 @@ def _wait_for_running_instance(timeout: float = 30.0) -> str | None:
     return None
 
 
-def _find_free_port(preferred: int = DEFAULT_PORT) -> int:
-    for port in range(preferred, min(preferred + 50, 65536)):
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+@contextmanager
+def _bind_server_socket(preferred: int = DEFAULT_PORT) -> Iterator[socket.socket]:
+    """选端口后保留套接字交给 Uvicorn，避免启动间隙端口被其他进程占用。"""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        for port in range(preferred, min(preferred + 50, 65536)):
             try:
-                s.bind(("127.0.0.1", port))
-                return port
+                sock.bind(("127.0.0.1", port))
             except OSError:
                 continue
-    # 兜底：让系统分配
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+            break
+        else:
+            sock.bind(("127.0.0.1", 0))
+        yield sock
 
 
 def _start_tray(url: str, shutdown) -> None:  # noqa: ANN001
@@ -228,28 +228,26 @@ def run() -> None:
 
     import uvicorn
 
-    port = _find_free_port()
-    url = f"http://127.0.0.1:{port}"
+    with _bind_server_socket() as sock:
+        port = sock.getsockname()[1]
+        url = f"http://127.0.0.1:{port}"
+        config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
+        server = uvicorn.Server(config)
+        app.state._server = server
+        _start_tray(url, app.state.request_shutdown)
 
-    config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
-    server = uvicorn.Server(config)
-    app.state._server = server
+        def _open_browser() -> None:
+            while not server.started:
+                if server.should_exit or app.state._shutdown.wait(0.1):
+                    return
+            if not server.should_exit:
+                webbrowser.open(url)
 
-    _start_tray(url, app.state.request_shutdown)
-
-    # 服务起来后开浏览器
-    def _open_browser() -> None:
-        import time
-        for _ in range(40):
-            try:
-                with socket.create_connection(("127.0.0.1", port), timeout=0.25):
-                    break
-            except OSError:
-                time.sleep(0.1)
-        webbrowser.open(url)
-
-    threading.Thread(target=_open_browser, daemon=True).start()
-    server.run()
+        threading.Thread(target=_open_browser, daemon=True).start()
+        try:
+            server.run(sockets=[sock])
+        finally:
+            app.state._shutdown.set()
 
 
 if __name__ == "__main__":

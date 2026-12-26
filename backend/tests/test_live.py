@@ -11,6 +11,8 @@ from app.main import create_app
 from app.models.registry import STREAMING_PARAFORMER
 from app.schemas import Job, JobStatus
 
+LOCAL_HEADERS = {"host": "localhost", "origin": "http://localhost", "x-funasr-subtitle": "1"}
+
 
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
@@ -34,7 +36,7 @@ def client(tmp_path, monkeypatch):
             return ""
 
     monkeypatch.setattr("app.jobs.queue.LiveEngine", Engine)
-    with TestClient(app) as client:
+    with TestClient(app, headers=LOCAL_HEADERS) as client:
         yield client
 
 

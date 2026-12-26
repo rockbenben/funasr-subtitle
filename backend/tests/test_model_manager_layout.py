@@ -378,3 +378,47 @@ def test_snapshot_forces_single_worker_on_windows_with_typeerror_fallback(tmp_pa
     install_fake(legacy)
     manager_mod._snapshot("iic/demo", tmp_path, tmp_path / "iic/demo", ignore=["*.pt"])
     assert calls[-1] == {"mode": "legacy", "cache_dir": str(tmp_path), "ignore_patterns": ["*.pt"]}
+
+
+def test_corrupt_flat_cache_falls_back_to_complete_snapshot(tmp_path):
+    mgr = ModelManager(root=tmp_path)
+    flat = tmp_path / SENSEVOICE.repo
+    snap = _snapshot_dir(tmp_path, SENSEVOICE.repo)
+    for d in (flat, snap):
+        _touch(d / "model_quant.onnx")
+        _touch(d / BPE)
+    _touch(flat / BPE, b"")
+    assert mgr.ensure_dir(SENSEVOICE.id) == snap
+    _touch(snap / "model_quant.onnx", b"")
+    assert not mgr.is_downloaded(SENSEVOICE.id)
+
+
+def test_incomplete_download_retry_and_cache_hit(tmp_path, monkeypatch):
+    mgr = ModelManager(root=tmp_path)
+    calls = []
+    target = tmp_path / VAD_MODEL.repo
+
+    def broken(*args, **kwargs):
+        _touch(target / "model_quant.onnx", b"")
+        return target
+
+    monkeypatch.setattr(manager_mod, "_snapshot", broken)
+    with pytest.raises(RuntimeError, match="incomplete"):
+        mgr.download(VAD_MODEL.id)
+    monkeypatch.setattr(manager_mod, "_snapshot", _fake_snapshot(calls))
+    assert mgr.ensure_dir(VAD_MODEL.id) == target
+    assert mgr.ensure_dir(VAD_MODEL.id) == target
+    assert len(calls) == 1
+
+
+def test_full_repair_only_damaged_component(tmp_path, monkeypatch):
+    mgr = ModelManager(root=tmp_path)
+    calls = []
+    monkeypatch.setattr(manager_mod, "_snapshot", _fake_snapshot(calls, oni=False))
+    mgr.download_full(SENSEVOICE.id)
+    calls.clear()
+    _touch(tmp_path / FULL_VAD_REPO / "model.pt", b"")
+    assert not mgr.full_downloaded(SENSEVOICE.id)
+    mgr.download_full(SENSEVOICE.id)
+    assert [c["repo"] for c in calls] == [FULL_VAD_REPO]
+    assert mgr.full_downloaded(SENSEVOICE.id)

@@ -8,15 +8,16 @@ const BACKEND = "http://127.0.0.1:8765";
 
 export default defineConfig({
   plugins: [react()],
+  // Keep the browser Host so the backend can compare it with Origin, including the dev port.
   server: {
     proxy: {
       "/api": {
         target: BACKEND,
-        changeOrigin: true,
+        changeOrigin: false,
       },
       "/ws": {
         target: BACKEND,
-        changeOrigin: true,
+        changeOrigin: false,
         ws: true,
       },
     },

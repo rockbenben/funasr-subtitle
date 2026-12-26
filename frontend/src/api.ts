@@ -53,8 +53,14 @@ async function getJson<T>(url: string): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+function writeRequest(url: string, options: RequestInit) {
+  const headers = new Headers(options.headers);
+  headers.set("X-FunASR-Subtitle", "1");
+  return fetch(url, { ...options, headers });
+}
+
 async function postJson<T>(url: string): Promise<T> {
-  const res = await fetch(url, { method: "POST" });
+  const res = await writeRequest(url, { method: "POST" });
   if (!res.ok) return parseError(res);
   return res.json() as Promise<T>;
 }
@@ -113,7 +119,7 @@ export async function createJob(
   form.append("itn", opts.itn ? "true" : "false");
   form.append("punctuation", opts.punctuation);
 
-  const res = await fetch("/api/jobs", { method: "POST", body: form, signal });
+  const res = await writeRequest("/api/jobs", { method: "POST", body: form, signal });
   if (!res.ok) return parseError(res);
   return res.json() as Promise<{ job_id: string }>;
 }
@@ -137,7 +143,7 @@ export async function updateJobSegments(
   jobId: string,
   payload: UpdateSegmentsPayload,
 ): Promise<Job> {
-  const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}/segments`, {
+  const res = await writeRequest(`/api/jobs/${encodeURIComponent(jobId)}/segments`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -210,7 +216,7 @@ export async function exportBatch(
   jobIds: string[],
   format: ExportFormat,
 ): Promise<BatchExportResult> {
-  const res = await fetch("/api/jobs/export-batch", {
+  const res = await writeRequest("/api/jobs/export-batch", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ job_ids: jobIds, format }),
